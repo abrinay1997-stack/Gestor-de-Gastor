@@ -136,7 +136,8 @@ export async function resumenDelHogar(
   const yo = snap.members.find((m) => m.id === memberId);
 
   return {
-    generadoEn: ahora,
+    // Sin la hora: este JSON va al final del system marcado para cache, y un
+    // milisegundo distinto en cada pedido hacia que nunca se leyera de cache.
     hoy: fecha(ahora),
     mesEnCurso: mes,
     moneda: snap.household.currency,

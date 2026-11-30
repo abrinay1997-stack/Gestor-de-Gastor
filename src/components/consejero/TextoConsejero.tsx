@@ -19,7 +19,7 @@ import { cn } from '../../lib/utils.ts';
 
 export const SEPARADOR = '\u001e';
 
-export type Propuesta = { resumen: string; estado?: 'hecho' | 'no' } & (
+export type Propuesta = { resumen: string; estado?: 'hecho' | 'no' | 'vencida' } & (
   | { tipo: 'movimiento'; datos: {
     type: number; amountMinor: number; accountId: string; categoryId: string | null;
     description: string; date: number; } }
@@ -48,6 +48,21 @@ export function marcarPropuesta(texto: string, indice: number, estado: 'hecho' |
     if (i % 2 === 0) return t;
     if (n++ !== indice) return t;
     try { return JSON.stringify({ ...JSON.parse(t), estado }); } catch { return t; }
+  }).join(SEPARADOR);
+}
+
+/**
+ * Las propuestas sin responder de una conversación vieja dejan de ser
+ * botones: tocar «Sí» días después podía registrar dos veces algo que ya se
+ * había cargado a mano.
+ */
+export function vencerPropuestas(texto: string): string {
+  return texto.split(SEPARADOR).map((t, i) => {
+    if (i % 2 === 0) return t;
+    try {
+      const p = JSON.parse(t) as Propuesta;
+      return p.estado ? t : JSON.stringify({ ...p, estado: 'vencida' });
+    } catch { return t; }
   }).join(SEPARADOR);
 }
 
@@ -90,7 +105,9 @@ function TarjetaPropuesta({ propuesta, alResolver }: {
         await guardarTx({
           type: d.type as TxType, amountMinor: d.amountMinor, accountId: d.accountId,
           destAccountId: null, destAmountMinor: null, categoryId: d.categoryId, jarId: null,
-          budgetId: null, distributeToJars: false, description: d.description, notes: null,
+          // Un ingreso se reparte, igual que al cargarlo a mano; si su economía
+          // no tiene jarras, el servidor lo apaga solo.
+          budgetId: null, distributeToJars: d.type === TxType.INGRESO, description: d.description, notes: null,
           date: d.date, paidBy: null, recurringId: null, entityId: null,
         });
       } else if (propuesta.tipo === 'confirmar') {
@@ -122,7 +139,7 @@ function TarjetaPropuesta({ propuesta, alResolver }: {
           't-nota font-semibold mt-2',
           propuesta.estado === 'hecho' ? 'text-marca-700 dark:text-marca-500' : 'txt-3',
         )}>
-          {propuesta.estado === 'hecho' ? 'Hecho' : 'No se hizo'}
+          {propuesta.estado === 'hecho' ? 'Hecho' : propuesta.estado === 'vencida' ? 'Ya no está disponible' : 'No se hizo'}
         </p>
       ) : (
         <div className="flex gap-2 mt-2.5">

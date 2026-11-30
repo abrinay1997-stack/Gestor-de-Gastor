@@ -53,7 +53,8 @@ export function calcularAvisos(d: {
   for (const j of d.jars) {
     if (j.balanceMinor < 0) {
       out.push({
-        clave: `jarra-roja:${j.id}`, nivel: 'rojo', codigos: [],
+        // Por mes: descartar un rojo de noviembre no puede callar uno de enero.
+        clave: `jarra-roja:${j.id}:${mes}`, nivel: 'rojo', codigos: [],
         texto: `La jarra ${j.name} está en −${$(j.balanceMinor)}.`,
       });
     }
@@ -86,25 +87,37 @@ export function calcularAvisos(d: {
     for (let i = 1; i <= 3; i++) if (k === moverClaveMes(mes, -i)) c.antes[i - 1] += t.amountMinor;
     porCat.set(t.categoryId, c);
   }
-  for (const [id, c] of porCat) {
-    const normal = c.antes.reduce((a, b) => a + b, 0) / 3;
-    // Más del doble de lo normal, y que valga la pena mirarlo (más de $50).
-    if (c.ahora > 5000 && c.ahora > 2 * normal) {
-      const nombre = d.categorias.find((x) => x.id === id)?.name ?? 'Una categoría';
+  // Solo las dos que más se pasaron, y con al menos $100 en el mes: seis
+  // avisos de categorías tapaban a los que importan.
+  [...porCat]
+    .map(([id, c]) => ({ id, ahora: c.ahora, normal: c.antes.reduce((x, y) => x + y, 0) / 3 }))
+    .filter((c) => c.ahora >= 10_000 && c.ahora > 2 * c.normal)
+    .sort((x, y) => (y.ahora - y.normal) - (x.ahora - x.normal))
+    .slice(0, 2)
+    .forEach((c) => {
+      const nombre = d.categorias.find((x) => x.id === c.id)?.name ?? 'Una categoría';
       out.push({
-        clave: `categoria-alta:${id}:${mes}`, nivel: 'info', codigos: [],
-        texto: `${nombre}: ${$(c.ahora)} este mes, lo normal es ${$(Math.round(normal))}.`,
+        clave: `categoria-alta:${c.id}:${mes}`, nivel: 'info', codigos: [],
+        texto: `${nombre}: ${$(c.ahora)} este mes, lo normal es ${$(Math.round(c.normal))}.`,
       });
-    }
-  }
+    });
 
   // 4. Posibles duplicados: mismo monto, misma cuenta, mismo tipo, mismo día.
   const recientes = d.transactions.filter((t) => ahora - t.createdAt <= RECIENTE);
   const vistos = new Set<string>();
   for (const a of recientes) {
     for (const b of d.transactions) {
-      if (a.id >= b.id || a.type !== b.type || a.amountMinor !== b.amountMinor) continue;
+      // Sin depender del orden de los ids: el par se arma desde el reciente,
+      // y el `vistos` de abajo evita contarlo dos veces si los dos lo son.
+      if (a.id === b.id || a.type !== b.type || a.amountMinor !== b.amountMinor) continue;
       if (a.accountId !== b.accountId || Math.abs(a.date - b.date) > DIA) continue;
+      // Misma descripción: dos suscripciones distintas del mismo precio el
+      // mismo día no son un duplicado.
+      if (a.description.trim().toLowerCase() !== b.description.trim().toLowerCase()) continue;
+      // Cargado dos veces seguidas: el doble toque. Dos pasajes del mismo
+      // precio o dos cobros diarios de publicidad, cargados con horas de
+      // diferencia, son gastos de verdad. Y por menos de $3 no vale avisar.
+      if (a.amountMinor < 300 || Math.abs(a.createdAt - b.createdAt) > 15 * 60_000) continue;
       if (a.type === TxType.TRANSFERENCIA && a.destAccountId !== b.destAccountId) continue;
       const clave = `duplicado:${[a.id, b.id].sort().join(':')}`;
       if (vistos.has(clave)) continue;

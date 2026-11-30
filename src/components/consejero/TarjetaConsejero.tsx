@@ -15,8 +15,13 @@ import type { Transaction } from '@shared/types';
 import { Icono, Tarjeta } from '../ui/base.tsx';
 import { cn } from '../../lib/utils.ts';
 
-/** Para no pedirlo de nuevo en cada visita al Inicio dentro de la misma sesión. */
-let consejoEnMemoria: string | null | undefined;
+/**
+ * Para no pedirlo de nuevo en cada visita al Inicio. Vale unas horas y es de
+ * una persona: con la app abierta de un día para otro, o al entrar el otro, se
+ * vuelve a pedir (el servidor igual lo tiene guardado y no lo paga dos veces).
+ */
+let enMemoria: { texto: string | null; de: string; en: number } | null = null;
+const VIGENCIA = 6 * 3_600_000;
 
 export function TarjetaConsejero({ alVerMovimiento, alPreguntar }: {
   alVerMovimiento: (tx: Transaction) => void;
@@ -24,17 +29,19 @@ export function TarjetaConsejero({ alVerMovimiento, alPreguntar }: {
 }) {
   const {
     transactions, accounts, adjustments, jars, recurring, categoriasTodas, entities,
-    household, avisosDescartados, descartarAviso,
+    household, avisosDescartados, descartarAviso, me,
   } = useStore();
-  const [consejo, setConsejo] = useState<string | null | undefined>(consejoEnMemoria);
+  const yo = me?.id ?? '';
+  const vigente = enMemoria && enMemoria.de === yo && Date.now() - enMemoria.en < VIGENCIA;
+  const [consejo, setConsejo] = useState<string | null | undefined>(vigente ? enMemoria!.texto : undefined);
   const [todos, setTodos] = useState(false);
 
   useEffect(() => {
-    if (consejoEnMemoria !== undefined) return;
+    if (enMemoria && enMemoria.de === yo && Date.now() - enMemoria.en < VIGENCIA) return;
     api.consejoSemana()
-      .then((r) => { consejoEnMemoria = r.texto; setConsejo(r.texto); })
+      .then((r) => { enMemoria = { texto: r.texto, de: yo, en: Date.now() }; setConsejo(r.texto); })
       .catch(() => setConsejo(null));
-  }, []);
+  }, [yo]);
 
   const avisos = useMemo(() => calcularAvisos({
     transactions, accounts: accounts.filter((a) => !a.archived), adjustments: adjustments ?? [],

@@ -32,6 +32,14 @@ const base = {
 };
 
 describe('calcularAvisos', () => {
+  it('encuentra el duplicado sin importar el orden de los ids, y respeta la descripción', () => {
+    const viejo = tx({ id: '1', code: 'OLD01', description: 'Meta Pay', amountMinor: 330, createdAt: AHORA - DIA - 60_000 });
+    const nuevo = tx({ id: 'f', code: 'NEW01', description: 'meta pay ', amountMinor: 330 });
+    expect(calcularAvisos({ ...base, transactions: [viejo, nuevo] }).some((x) => x.clave.startsWith('duplicado:'))).toBe(true);
+    const otro = tx({ id: 'g', code: 'NEW02', description: 'Claude - Vivi', amountMinor: 330 });
+    expect(calcularAvisos({ ...base, transactions: [viejo, otro] }).some((x) => x.clave.startsWith('duplicado:'))).toBe(false);
+  });
+
   it('detecta un posible duplicado y se calla si lo descartan', () => {
     const movs = [
       tx({ id: 'x1', code: 'DUP01', description: 'Meta Pay', amountMinor: 330 }),
@@ -63,5 +71,15 @@ describe('calcularAvisos', () => {
     const r = { id: 'r1', name: 'Spotify', active: true, esperandoDesde: AHORA - 2 * DIA } as Recurring;
     const a = calcularAvisos({ ...base, transactions: [], recurring: [r] });
     expect(a[0].texto).toContain('Spotify quedó pendiente');
+  });
+});
+
+describe('calcularAvisos: sin ruido', () => {
+  it('dos pasajes del mismo precio cargados con horas de diferencia no son un duplicado', () => {
+    const a = calcularAvisos({ ...base, transactions: [
+      tx({ id: 'p1', code: 'BUS01', description: 'Chiva', amountMinor: 500, createdAt: AHORA - DIA }),
+      tx({ id: 'p2', code: 'BUS02', description: 'Chiva', amountMinor: 500, createdAt: AHORA - DIA + 4 * 3_600_000 }),
+    ] });
+    expect(a.some((x) => x.clave.startsWith('duplicado:'))).toBe(false);
   });
 });

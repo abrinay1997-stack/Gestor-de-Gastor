@@ -17,7 +17,7 @@ import { useStore } from '../store/store.tsx';
 import { api } from '../api/client.ts';
 import type { Transaction } from '@shared/types';
 import { Hoja, Icono, Tarjeta, Vacio } from '../components/ui/base.tsx';
-import { TextoConsejero, marcarPropuesta } from '../components/consejero/TextoConsejero.tsx';
+import { TextoConsejero, marcarPropuesta, vencerPropuestas } from '../components/consejero/TextoConsejero.tsx';
 import { cn } from '../lib/utils.ts';
 
 interface Mensaje {
@@ -65,7 +65,7 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
     try {
       const c = await api.conversacion(id);
       idRef.current = c.id;
-      setMensajes(c.mensajes);
+      setMensajes(c.mensajes.map((m) => (m.rol === 'claude' ? { ...m, texto: vencerPropuestas(m.texto) } : m)));
       setHoja(null);
     } catch (e) {
       avisar(e instanceof Error ? e.message : 'No se pudo abrir');
