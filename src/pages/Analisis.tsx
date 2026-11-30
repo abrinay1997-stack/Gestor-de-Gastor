@@ -12,6 +12,7 @@ import {
   ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { useStore } from '../store/store.tsx';
+import type { Transaction } from '@shared/types';
 import { formatMonto } from '@shared/money';
 import {
   balancePorMes, claveMes, filtrarPorEntidad, porCategoria, porPersona,
@@ -22,6 +23,7 @@ import { cn, moverMes } from '../lib/utils.ts';
 import { Ficha, Tarjeta, Vacio } from '../components/ui/base.tsx';
 import { SelectorPeriodo } from '../components/ui/periodo.tsx';
 import { TarjetaPatrimonio } from '../components/patrimonio/CambioPatrimonio.tsx';
+import { TarjetaConsejero } from '../components/consejero/TarjetaConsejero.tsx';
 import {
   BotonCierre, TarjetaBalance, TarjetaIndicadores, TarjetaResultados,
 } from '../components/estadisticas/Contable.tsx';
@@ -45,7 +47,10 @@ const formatearEje = (v: unknown, moneda: string, decimales: number): string => 
   return Number.isFinite(n) ? formatMonto(Math.round(n * 10 ** decimales), moneda) : '';
 };
 
-export function Analisis() {
+export function Analisis({ alVerMovimiento, alVerConsejero }: {
+  alVerMovimiento: (tx: Transaction) => void;
+  alVerConsejero: () => void;
+}) {
   const {
     transactions: todos, categories, categoriasTodas, entities, entidadActiva, members,
     household,
@@ -435,6 +440,10 @@ export function Analisis() {
           )}
         </>
       )}
+
+      {/* El consejero va al final: primero los números, después lo que dice
+          de ellos. En el Inicio no: ese es el tablero de cada uno. */}
+      <TarjetaConsejero alVerMovimiento={alVerMovimiento} alPreguntar={alVerConsejero} />
     </div>
   );
 }

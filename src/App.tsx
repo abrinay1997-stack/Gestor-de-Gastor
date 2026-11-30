@@ -56,7 +56,7 @@ export default function App() {
     <>
       <AppLayout solapa={solapa} alCambiar={setSolapa} alAgregar={abrirNuevo}>
         {solapa === 'inicio' && (
-          <Inicio alVerMovimiento={setViendo} alEditarMovimiento={abrirEdicion} alAgregar={abrirNuevo} alVerConsejero={() => setSolapa('consejero')} />
+          <Inicio alVerMovimiento={setViendo} alEditarMovimiento={abrirEdicion} alAgregar={abrirNuevo} />
         )}
         {solapa === 'movimientos' && (
           <Movimientos
@@ -79,7 +79,7 @@ export default function App() {
               <div className="w-7 h-7 rounded-full border-2 border-marca-500 border-t-transparent animate-spin" />
             </div>
           }>
-            <Analisis />
+            <Analisis alVerMovimiento={setViendo} alVerConsejero={() => setSolapa('consejero')} />
           </Suspense>
         )}
       </AppLayout>
