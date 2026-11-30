@@ -20,12 +20,16 @@ import type { Env } from '../env.ts';
 import type { Sesion } from '../auth.ts';
 import { error, json } from '../http.ts';
 import {
-  balancePorMes, calcularPatrimonio, entidadDe, entidadPorDefecto, estadoPresupuestos,
-  flujoDeJarras, gastadoEnEvento, indexarCategorias, jarrasDe, porCategoria, resumir,
-  sinAsignar,
+  balancePorMes, calcularPatrimonio, cambioPatrimonio, claveMes, entidadDe, entidadPorDefecto,
+  estadoPresupuestos, flujoDeJarras, gastadoEnEvento, indexarCategorias, jarrasDe, porCategoria,
+  rangoMes, resumir, sinAsignar,
 } from '../../shared/domain.ts';
-import { claveMes } from '../../shared/domain.ts';
-import { TxType } from '../../shared/types.ts';
+import {
+  balanceGeneral, indicadoresDelMes, moverClaveMes, primerMes, resultadosPorEconomia,
+} from '../../shared/contable.ts';
+import { calcularAvisos } from '../../shared/avisos.ts';
+import { reglaDe, siguienteFecha } from '../../shared/recurrencia.ts';
+import { TxType, type Recurring } from '../../shared/types.ts';
 
 /** Los meses hacia atras que se resumen por defecto. */
 const MESES = 12;
@@ -37,13 +41,13 @@ const TABLAS: Record<string, string> = {
   entity: 'Las economias: la casa y cada negocio. kind es personal|negocio.',
   account: 'Las cuentas. balance_minor NO se guarda: se calcula sumando movimientos y ajustes sobre initial_balance_minor.',
   category: 'Las categorias. entity_id dice de que economia son, y el movimiento lo hereda.',
-  tx: 'Los movimientos. type: 1 transferencia, 2 ingreso, 3 gasto, 4 ajuste de saldo. entity_id en NULL significa "la de mi categoria".',
+  tx: 'Los movimientos. type: 1 ajuste de saldo, 2 ingreso, 3 gasto, 4 transferencia entre cuentas propias. entity_id en NULL significa "la de mi categoria". bank_confirmed_at con fecha = alguien confirmo que ya esta en el banco.',
   jar: 'Las jarras. fill_kind: porcentaje|fijo|resto. entity_id es duro: una jarra es de una sola economia.',
   jar_imputacion: 'Lo que cada movimiento le hizo a cada jarra, calculado UNA vez al guardar y congelado. Cambiar un porcentaje no reescribe el pasado.',
   jar_transfer: 'Mover plata entre jarras sin tocar ninguna cuenta.',
   jar_aporte: 'Plata puesta a mano en una jarra, sin que venga de repartir un ingreso. Tambien suma al saldo de la jarra.',
   budget: 'Dos cosas distintas en la misma tabla: con name en NULL es un tope mensual (category_id en NULL = tope global del mes); con name es un presupuesto de evento, que solo mide lo que se le carga y no aparta plata.',
-  recurring: 'Pagos habituales. frequency: semanal|quincenal|mensual|trimestral|semestral|anual. En trimestral y semestral month_of_year es el ANCLA del ciclo, no el unico mes: con 3 (marzo) una trimestral cae en marzo, junio, septiembre y diciembre. esperando_desde con fecha = se esperaba y todavia no lo confirmaron.',
+  recurring: 'Pagos habituales. frequency: semanal|quincenal|mensual|trimestral|semestral|anual. En trimestral y semestral month_of_year es el ANCLA del ciclo, no el unico mes: con 3 (marzo) una trimestral cae en marzo, junio, septiembre y diciembre. El dia que toca, la app registra el movimiento SOLA y ya lo resta (o suma). esperando_desde con fecha = alguien lo desmarco porque no se hizo: quedo pendiente y todavia hay que pagarlo (o cobrarlo).',
   account_adjustment: 'Correcciones manuales de saldo, con su rastro. No inventan ni borran movimientos.',
   'category/account/entity.trashed_at': 'Si tiene fecha, esta en la papelera y no cuenta para nada de aca. Se restaura de un toque. Lo que no tiene historia se borra solo a los 30 dias; lo que si la tiene no se borra nunca. archived es lo que quedo de antes de unificar archivo y papelera: sigue contando su historia y solo deja de ofrecerse al cargar.',
 };
@@ -69,11 +73,22 @@ const INVARIANTES = [
  */
 export async function resumenDelHogar(
   env: Env, householdId: string, memberId: string,
+  /**
+   * Minutos que el reloj del teléfono está detrás de UTC (getTimezoneOffset):
+   * 300 en Panamá. El Worker corre en UTC, y sin esto la última noche de cada
+   * mes, desde las 7 de la tarde, «este mes» ya era el siguiente.
+   */
+  offsetMin = 0,
 ): Promise<Record<string, unknown> | null> {
   const snap = await snapshot(env, householdId, memberId);
   if (!snap) return null;
 
   const { jars, transactions, budgets, recurring } = snap;
+  const ahora = Date.now();
+  // «Hoy» como lo ve el teléfono. Los movimientos se guardan al mediodía de su
+  // día, así que agruparlos por mes no necesita corrección; «ahora» sí.
+  const ahoraLocal = ahora - offsetMin * 60_000;
+  const mes = claveMes(ahoraLocal);
 
   // Lo que esta en la papelera no existe para la pantalla, asi que tampoco
   // puede existir aca: si el consejero suma una cuenta tirada, su patrimonio
@@ -81,6 +96,7 @@ export async function resumenDelHogar(
   const accounts = snap.accounts.filter((a) => a.trashedAt === null);
   const categories = snap.categories.filter((c) => c.trashedAt === null);
   const entities = snap.entities.filter((e) => e.trashedAt === null);
+  const adjustments = snap.adjustments ?? [];
 
   const activas = accounts.filter((c) => !c.archived);
   // El indice se arma con TODAS, tiradas incluidas: un movimiento viejo de una
@@ -94,14 +110,12 @@ export async function resumenDelHogar(
   const flujoVida = flujoDeJarras(jars, snap.imputaciones, snap.jarTransfers, snap.jarAportes);
 
   // Los ultimos N meses, del mas viejo al mas nuevo.
-  const hoy = new Date();
-  const meses = Array.from({ length: MESES }, (_, i) => {
-    const d = new Date(hoy.getFullYear(), hoy.getMonth() - (MESES - 1 - i), 1);
-    return claveMes(d.getTime());
-  });
+  const meses = Array.from({ length: MESES }, (_, i) => moverClaveMes(mes, -(MESES - 1 - i)));
+  const desde = primerMes(accounts);
 
   const nombreEntidad = (id: string | null) =>
     entities.find((e) => e.id === id)?.name ?? null;
+  const fecha = (epoch: number) => new Date(epoch - offsetMin * 60_000).toISOString().slice(0, 10);
 
   const usosPorCategoria = new Map<string, { cantidad: number; totalMinor: number }>();
   for (const t of transactions) {
@@ -112,18 +126,75 @@ export async function resumenDelHogar(
     usosPorCategoria.set(t.categoryId, a);
   }
 
+  const [iniMes, finMes] = rangoMes(mes);
+  const delMes = transactions.filter((t) => t.date >= iniMes && t.date <= finMes);
+
+  const { results: notas } = await env.DB.prepare(
+    'SELECT id, tipo, texto, created_by, created_at FROM nota_consejero WHERE household_id = ?1 ORDER BY created_at',
+  ).bind(householdId).all<{ id: string; tipo: string; texto: string; created_by: string | null; created_at: number }>();
+
+  const yo = snap.members.find((m) => m.id === memberId);
+
   return {
-    generadoEn: Date.now(),
+    // Sin la hora: este JSON va al final del system marcado para cache, y un
+    // milisegundo distinto en cada pedido hacia que nunca se leyera de cache.
+    hoy: fecha(ahora),
+    mesEnCurso: mes,
     moneda: snap.household.currency,
+    quienPregunta: yo ? { id: yo.id, nombre: yo.displayName } : null,
+    personas: snap.members.map((m) => ({ id: m.id, nombre: m.displayName })),
 
     comoLeerlo: {
-      queEsEsto: 'Los numeros de este hogar ya calculados, para responder preguntas sin leer el codigo ni sumar movimientos a mano. Los movimientos crudos estan en GET /api/snapshot.',
+      queEsEsto: 'Los numeros de este hogar ya calculados, para responder preguntas sin leer el codigo ni sumar movimientos a mano. Para el detalle movimiento por movimiento esta la herramienta buscar_movimientos.',
+      periodos: 'Todo lo que termina en DesdeSiempre es la suma de toda la historia (desde que existen las cuentas). Lo del mes en curso esta en esteMes. No los mezcles: si preguntan por este mes, usa esteMes.',
       invariantes: INVARIANTES,
       tablas: TABLAS,
     },
 
-    // --- de quien es la plata ---
-    economias: entities.map((e) => {
+    // --- lo que pidieron recordar ---
+    memoria: notas.map((n) => ({
+      id: n.id, tipo: n.tipo, texto: n.texto, fecha: fecha(n.created_at),
+      quien: snap.members.find((m) => m.id === n.created_by)?.displayName ?? null,
+    })),
+
+    // --- lo que hay que mirar ---
+    avisos: calcularAvisos({
+      transactions, accounts: activas, adjustments, jars, recurring,
+      categorias: snap.categories, entidades: entities, moneda: snap.household.currency,
+      descartados: new Set(snap.avisosDescartados ?? []), ahora: ahoraLocal,
+    }).map((a) => ({ nivel: a.nivel, texto: a.texto, codigos: a.codigos })),
+
+    // --- el mes en curso ---
+    esteMes: {
+      mes,
+      ...(() => {
+        const r = resumir(delMes);
+        return { ingresoMinor: r.ingresoMinor, gastoMinor: r.gastoMinor, ingresosMenosGastosMinor: r.flujoMinor };
+      })(),
+      crecimiento: cambioPatrimonio(activas, transactions, adjustments, iniMes, finMes, ahora),
+      indicadores: indicadoresDelMes(transactions, transactions, activas, adjustments, mes, ahora),
+      resultadoPorEconomia: resultadosPorEconomia(transactions, snap.categories, mes, 6, desde)
+        .map((r) => ({ ...r, economia: nombreEntidad(r.entityId) ?? 'sin economía' })),
+      gastoPorCategoria: porCategoria(delMes, categories, 'gasto').map((x) => ({
+        categoria: x.category?.name ?? 'Sin categoría',
+        economia: nombreEntidad(x.category?.entityId ?? null),
+        totalMinor: x.totalMinor, cantidad: x.cantidad,
+      })),
+    },
+
+    // --- cuanto crecio la plata, mes a mes: patrimonio al empezar y al terminar ---
+    crecimientoPorMes: meses.slice(-6).filter((m) => !desde || m >= desde).map((m) => {
+      const [i, f] = rangoMes(m);
+      const c = cambioPatrimonio(activas, transactions, adjustments, i, f, ahora);
+      return {
+        mes: m, empezaronConMinor: c.inicioMinor, terminaronConMinor: c.finMinor,
+        crecioMinor: c.cambioMinor, ingresosMenosGastosMinor: c.flujoMinor,
+        diferenciasConElBancoMinor: c.conciliacionMinor,
+      };
+    }),
+
+    // --- de quien es la plata (TODA la historia) ---
+    economiasDesdeSiempre: entities.map((e) => {
       const suyas = transactions.filter((t) => entidadDe(t, indice) === e.id);
       const r = resumir(suyas);
       return {
@@ -139,16 +210,26 @@ export async function resumenDelHogar(
       };
     }),
     // Lo que todavia no tiene economia, para que nada desaparezca del total.
-    sinClasificar: (() => {
+    sinClasificarDesdeSiempre: (() => {
       const sueltos = transactions.filter((t) => entidadDe(t, indice) === null);
       const r = resumir(sueltos);
       return { movimientos: r.cantidad, ingresoMinor: r.ingresoMinor, gastoMinor: r.gastoMinor, resultadoMinor: r.flujoMinor };
     })(),
 
-    // --- donde esta la plata ---
+    // --- donde esta la plata, hoy ---
     patrimonioMinor: calcularPatrimonio(activas),
+    loQueTienenYLoQueDeben: (() => {
+      const b = balanceGeneral(activas, transactions, adjustments, ahora);
+      return {
+        efectivoYBancosMinor: b.disponibleMinor, ahorrosMinor: b.ahorroMinor,
+        lesDebenMinor: b.lesDebenMinor, debenMinor: b.debenMinor, patrimonioMinor: b.patrimonioMinor,
+        lesDeben: b.lesDeben.map((x) => ({ cuenta: x.account.name, minor: x.saldoMinor })),
+        deben: b.deben.map((x) => ({ cuenta: x.account.name, minor: x.saldoMinor })),
+      };
+    })(),
     cuentas: activas.map((c) => ({
-      id: c.id, nombre: c.name, tipo: c.category, duenio: c.owner,
+      id: c.id, nombre: c.name, tipo: c.category,
+      duenio: snap.members.find((m) => m.id === c.owner)?.displayName ?? c.owner,
       saldoMinor: c.balanceMinor, economia: nombreEntidad(c.entityId),
     })),
 
@@ -172,10 +253,9 @@ export async function resumenDelHogar(
       };
     }),
 
-    // --- en que se va ---
-    // Solo las que se usaron alguna vez. De las 30 que hay, 13 cubren el 100%
-    // de la historia: listar las otras 17 es gastar tokens en nada.
-    categorias: categories
+    // --- en que se va (TODA la historia) ---
+    // Solo las que se usaron alguna vez.
+    categoriasDesdeSiempre: categories
       .filter((c) => !c.archived && usosPorCategoria.has(c.id))
       .map((c) => ({
         id: c.id, nombre: c.name, tipo: c.type,
@@ -186,27 +266,21 @@ export async function resumenDelHogar(
     categoriasSinUsar: categories.filter(
       (c) => !c.archived && !usosPorCategoria.has(c.id),
     ).length,
-    gastoPorCategoria: porCategoria(transactions, categories, 'gasto')
-      .map((x) => ({
-        categoria: x.category?.name ?? 'Sin categoría',
-        economia: nombreEntidad(x.category?.entityId ?? null),
-        totalMinor: x.totalMinor, cantidad: x.cantidad,
-      })),
 
-    // --- como viene la mano ---
+    // --- como viene la mano, mes por mes ---
     porMes: balancePorMes(transactions, meses)
       .filter((m) => m.resumen.cantidad > 0)
       .map((m) => ({
         mes: m.periodo,
         ingresoMinor: m.resumen.ingresoMinor,
         gastoMinor: m.resumen.gastoMinor,
-        resultadoMinor: m.resumen.flujoMinor,
+        ingresosMenosGastosMinor: m.resumen.flujoMinor,
         movimientos: m.resumen.cantidad,
       })),
     desdeSiempre: resumir(transactions),
 
-    // --- lo que viene ---
-    presupuestosDelMes: estadoPresupuestos(budgets, transactions, claveMes(Date.now()), categories)
+    // --- topes y eventos ---
+    presupuestosDelMes: estadoPresupuestos(budgets, transactions, mes, categories)
       .map((e) => ({
         categoria: categories.find((c) => c.id === e.budget.categoryId)?.name ?? 'Todo el mes',
         topeMinor: e.budget.amountMinor,
@@ -228,27 +302,13 @@ export async function resumenDelHogar(
     }),
 
     /**
-     * Lo que va a pasar solo en los proximos 30 dias.
+     * Lo que va a pasar solo en los proximos 30 dias, cobro por cobro.
      *
-     * Sin esto el consejero solo ve el pasado y responde «te sobran $500»
-     * cuando el dia 5 se va el alquiler. Un consejo sobre plata que ignora lo
-     * que ya esta comprometido es peor que ninguno.
+     * Antes contaba cada pago habitual UNA vez: el sueldo quincenal cae dos
+     * veces en 30 dias y solo se sumaba una. Y no contaba los pendientes (los
+     * que se desmarcaron), que tambien hay que pagar o cobrar.
      */
-    loQueViene: (() => {
-      const limite = Date.now() + 30 * 86_400_000;
-      const proximos = recurring.filter((r) => r.active && r.nextRun <= limite);
-      const entra = proximos.filter((r) => r.type === TxType.INGRESO)
-        .reduce((a, r) => a + r.amountMinor, 0);
-      const sale = proximos.filter((r) => r.type === TxType.GASTO)
-        .reduce((a, r) => a + r.amountMinor, 0);
-      return {
-        enLosProximos30Dias: proximos.length,
-        entraMinor: entra,
-        saleMinor: sale,
-        netoMinor: entra - sale,
-        patrimonioProyectadoMinor: calcularPatrimonio(activas) + entra - sale,
-      };
-    })(),
+    loQueViene: proximos30Dias(recurring, ahora, fecha),
 
     pagosHabituales: recurring.filter((r) => r.active).map((r) => ({
       nombre: r.name,
@@ -259,13 +319,42 @@ export async function resumenDelHogar(
         r.entityId ?? (r.categoryId ? indice.get(r.categoryId)?.entityId ?? null : null) ?? porDefecto,
       ),
       repartEnJarras: r.distributeToJars,
-      proximo: r.nextRun,
+      proximo: fecha(r.nextRun),
+      pendienteDesde: r.esperandoDesde !== null ? fecha(r.esperandoDesde) : null,
     })),
   };
 }
 
-export async function traer(_req: Request, env: Env, sesion: Sesion): Promise<Response> {
-  const resumen = await resumenDelHogar(env, sesion.householdId, sesion.memberId);
+/** Cada cobro de los proximos 30 dias, mas los pendientes. */
+export function proximos30Dias(
+  recurring: Recurring[], ahora: number, fecha: (e: number) => string,
+) {
+  const limite = ahora + 30 * 86_400_000;
+  const detalle: { nombre: string; tipo: string; montoMinor: number; fecha: string; pendiente: boolean }[] = [];
+  for (const r of recurring) {
+    if (!r.active || (r.type !== TxType.INGRESO && r.type !== TxType.GASTO)) continue;
+    const tipo = r.type === TxType.INGRESO ? 'ingreso' : 'gasto';
+    if (r.esperandoDesde !== null) {
+      detalle.push({ nombre: r.name, tipo, montoMinor: r.amountMinor, fecha: fecha(r.esperandoDesde), pendiente: true });
+    }
+    const regla = reglaDe(r);
+    let f = r.nextRun;
+    for (let i = 0; i < 60 && f <= limite; i++) {
+      detalle.push({ nombre: r.name, tipo, montoMinor: r.amountMinor, fecha: fecha(f), pendiente: false });
+      const sig = siguienteFecha(regla, f);
+      if (sig <= f) break;
+      f = sig;
+    }
+  }
+  detalle.sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const entra = detalle.filter((x) => x.tipo === 'ingreso').reduce((a, x) => a + x.montoMinor, 0);
+  const sale = detalle.filter((x) => x.tipo === 'gasto').reduce((a, x) => a + x.montoMinor, 0);
+  return { entraMinor: entra, saleMinor: sale, netoMinor: entra - sale, detalle };
+}
+
+export async function traer(req: Request, env: Env, sesion: Sesion): Promise<Response> {
+  const offset = Number(new URL(req.url).searchParams.get('offset') ?? 0) || 0;
+  const resumen = await resumenDelHogar(env, sesion.householdId, sesion.memberId, offset);
   if (!resumen) return error('No se encontro el hogar', 404);
   return json(resumen);
 }

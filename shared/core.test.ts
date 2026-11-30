@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatMonto, parseMonto, repartir } from './money.ts';
 import {
-  autorDe, balancePorMes, calcularJarras, calcularPatrimonio, calcularSaldos,
+  autorDe, balancePorMes, calcularJarras, cambioPatrimonio, calcularPatrimonio, calcularSaldos,
   efectoEnCuenta, entidadDe, entidadPorDefecto, flujoDeJarras, imputacionJarras,
   indexarCategorias, jarrasDe, porPersona, repartirEnJarras, resultadoPorEntidad,
   resumir, sinAsignar, validarJarras,
@@ -920,5 +920,51 @@ describe('el invariante de las jarras', () => {
   it('una cuenta archivada no aporta plata que repartir', () => {
     const jarras = new Map([['a', 0]]);
     expect(sinAsignar([cuenta(100_000), cuenta(50_000, true)], jarras)).toBe(100_000);
+  });
+});
+
+describe('cambioPatrimonio (cuanto crecio la plata en el mes)', () => {
+  const NOV1 = new Date(2026, 10, 1).getTime();
+  const NOV30 = new Date(2026, 10, 30, 23, 59).getTime();
+  const DIA = 86_400_000;
+
+  it('separa ingresos menos gastos de las conciliaciones, y las transferencias no cambian el total', () => {
+    // Hoy: A tiene 150, B tiene 100. En noviembre: entro 100 en A, salieron 30
+    // de A, A le paso 50 a B, y B se concilio −20 con el banco.
+    const movs = [
+      tx({ type: TxType.INGRESO, amountMinor: 100, accountId: 'A', date: NOV1 + 2 * DIA }),
+      tx({ type: TxType.GASTO, amountMinor: 30, accountId: 'A', date: NOV1 + 5 * DIA }),
+      tx({ type: TxType.TRANSFERENCIA, amountMinor: 50, accountId: 'A', destAccountId: 'B', date: NOV1 + 6 * DIA }),
+    ];
+    const ajustes = [{
+      id: 'x', householdId: 'h', accountId: 'B', memberId: null,
+      fromMinor: 120, toMinor: 100, deltaMinor: -20, note: null, createdAt: NOV1 + 10 * DIA,
+    }];
+    const cuentas = [
+      cuenta({ id: 'A', balanceMinor: 150, owner: 'yo' }),
+      cuenta({ id: 'B', balanceMinor: 100, owner: 'ella' }),
+    ];
+    const c = cambioPatrimonio(cuentas, movs, ajustes, NOV1, NOV30, NOV30);
+    // Al empezar: A = 150 - 100 + 30 + 50 = 130; B = 100 + 20 - 50 = 70.
+    expect(c.inicioMinor).toBe(200);
+    expect(c.finMinor).toBe(250);
+    expect(c.cambioMinor).toBe(50);
+    expect(c.flujoMinor).toBe(70);
+    expect(c.conciliacionMinor).toBe(-20);
+    expect(c.otrosMinor).toBe(0);
+    expect(c.porDueno.find((d) => d.owner === 'yo')).toMatchObject({ inicioMinor: 130, finMinor: 150 });
+    expect(c.porDueno.find((d) => d.owner === 'ella')).toMatchObject({ inicioMinor: 70, finMinor: 100 });
+  });
+
+  it('un mes pasado deshace tambien lo que vino despues', () => {
+    // Hoy 300; en diciembre entraron 100. Noviembre termino en 200.
+    const movs = [
+      tx({ type: TxType.INGRESO, amountMinor: 50, accountId: 'A', date: NOV1 + DIA }),
+      tx({ type: TxType.INGRESO, amountMinor: 100, accountId: 'A', date: NOV30 + 2 * DIA }),
+    ];
+    const c = cambioPatrimonio([cuenta({ id: 'A', balanceMinor: 300 })], movs, [], NOV1, NOV30, NOV30 + 5 * DIA);
+    expect(c.finMinor).toBe(200);
+    expect(c.inicioMinor).toBe(150);
+    expect(c.cambioMinor).toBe(50);
   });
 });

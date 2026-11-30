@@ -90,5 +90,13 @@ export async function crear(req: Request, env: Env, sesion: Sesion): Promise<Res
   const adjustment = await env.DB.prepare('SELECT * FROM account_adjustment WHERE id = ?1')
     .bind(id).first<Record<string, unknown>>();
 
+  // Y la conciliacion misma: el otro telefono la necesita para calcular
+  // cuanto habia en fechas pasadas (patrimonio al empezar el mes).
+  if (adjustment) {
+    await difundir(env, sesion.householdId, {
+      kind: 'adjustment:add', adjustment: aAdjustment(adjustment), by: sesion.memberId,
+    });
+  }
+
   return json({ account, adjustment: adjustment ? aAdjustment(adjustment) : null }, { status: 201 });
 }

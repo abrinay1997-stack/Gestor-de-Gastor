@@ -16,7 +16,7 @@ import {
 } from '../http.ts';
 import { TxType } from '../../shared/types.ts';
 import {
-  FRECUENCIAS, inicioDelCiclo, primeraFecha, proximaTrasCambio, QUINCENA_POR_DEFECTO, reglaDe,
+  FRECUENCIAS, primeraFecha, proximaTrasCambio, QUINCENA_POR_DEFECTO, reglaDe,
   siguienteFecha, type Frecuencia,
 } from '../../shared/recurrencia.ts';
 
@@ -365,25 +365,14 @@ export async function deshacerCobro(
 
   if (!fila) return error('No hay ningún cobro que deshacer', 404);
 
-  // Desde «Completados» se desmarca un pago CONCRETO, que se ve con su fecha:
-  // ahi no hay ambiguedad, pero tiene que ser el ultimo de este pago
-  // habitual (es el que vuelve a quedar pendiente). Uno anterior se borra
-  // desde Movimientos.
-  if (txId) {
-    if (fila.id !== txId) {
-      return error(`Solo se puede desmarcar el último pago de ${r.name}. Uno anterior se borra desde Movimientos.`, 409);
-    }
-  } else {
-    // Sin txId (la pantalla vieja): solo el pago del ciclo en curso. Antes se
-    // borraba «el ultimo», fuera de cuando fuera: tocar el check un dia antes
-    // del cobro de noviembre borraba el gasto real de octubre.
-    const inicio = inicioDelCiclo(reglaDe(r), r.nextRun, ahora());
-    if (inicio === null || fila.date < inicio) {
-      return error(
-        'El último pago es de un ciclo anterior. Si de verdad querés borrarlo, hacelo desde Movimientos.',
-        409,
-      );
-    }
+  // Se desmarca un pago CONCRETO, que se ve con su fecha en «Completados»:
+  // tiene que ser el ultimo de este pago habitual, que es el que vuelve a
+  // quedar pendiente. Uno anterior se borra desde Movimientos. (Antes habia
+  // ademas una ventana de «ciclo en curso», puesta por DKE96 cuando el mismo
+  // boton servia para pagar y para deshacer; con las dos pestañas ese boton
+  // ya no existe, y la ventana rechazaba desmarcar un pago adelantado.)
+  if (txId && fila.id !== txId) {
+    return error(`Solo se puede desmarcar el último pago de ${r.name}. Uno anterior se borra desde Movimientos.`, 409);
   }
   const t = ahora();
 

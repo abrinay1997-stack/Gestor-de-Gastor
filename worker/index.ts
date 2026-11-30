@@ -60,12 +60,22 @@ const RUTAS: Record<string, Partial<Record<string, Handler>>> = {
   // El consejero. La respuesta va en streaming; ver consejo.ts.
   '/api/consejo': { POST: consejo.preguntar },
   '/api/consejo/estado': { GET: consejo.estado },
+  '/api/consejo/semana': { GET: consejo.semana },
+  '/api/consejo/notas': { GET: consejo.notas },
+  '/api/consejo/conversaciones': { GET: consejo.conversaciones },
+  '/api/avisos/descartar': { POST: consejo.descartarAviso },
 };
 
 /** Rutas con un id al final: /api/algo/:id */
 const RUTAS_CON_ID: { prefijo: string; metodos: Partial<Record<string, HandlerConId>> }[] = [
   // Antes que el generico de /api/transactions/, por la misma razon que los
   // de recurring mas abajo.
+  { prefijo: '/api/consejo/cierre/', metodos: { GET: consejo.cierre } },
+  { prefijo: '/api/consejo/notas/', metodos: { DELETE: consejo.borrarNota } },
+  {
+    prefijo: '/api/consejo/conversaciones/',
+    metodos: { GET: consejo.conversacion, PUT: consejo.conversacion, DELETE: consejo.conversacion },
+  },
   { prefijo: '/api/transactions/confirmar/', metodos: { POST: tx.confirmar } },
   { prefijo: '/api/transactions/', metodos: { PUT: tx.editar, DELETE: tx.borrar } },
   { prefijo: '/api/accounts/', metodos: { PUT: data.editarCuenta, DELETE: data.borrarCuenta } },

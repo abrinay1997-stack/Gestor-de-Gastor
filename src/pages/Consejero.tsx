@@ -14,7 +14,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store/store.tsx';
-import { Icono, Tarjeta, Vacio } from '../components/ui/base.tsx';
+import { api } from '../api/client.ts';
+import type { Transaction } from '@shared/types';
+import { Hoja, Icono, Tarjeta, Vacio } from '../components/ui/base.tsx';
+import { TextoConsejero, marcarPropuesta, vencerPropuestas } from '../components/consejero/TextoConsejero.tsx';
 import { cn } from '../lib/utils.ts';
 
 interface Mensaje {
@@ -25,14 +28,49 @@ interface Mensaje {
 /** Preguntas para arrancar. Son las que se hacen mirando esta pantalla. */
 const SUGERENCIAS = [
   '¿Cómo venimos este mes?',
-  '¿Qué jarra está peor y qué hago?',
-  '¿Ya podemos invertir algo o todavía no?',
+  '¿Podemos gastar $100 esta semana sin problema?',
+  '¿Hay algo raro en los números?',
   '¿El negocio está dando o lo estamos financiando?',
 ];
 
-export function Consejero() {
+export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transaction) => void }) {
   const { avisar } = useStore();
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
+  /** La conversación en curso: se guarda sola después de cada respuesta. */
+  const idRef = useRef<string>(crypto.randomUUID());
+  const [hoja, setHoja] = useState<'conversaciones' | 'memoria' | null>(null);
+
+  /** Guarda la conversación. Si falla no se interrumpe nada: solo no queda guardada. */
+  const guardar = (lista: Mensaje[]) => {
+    if (lista.some((m) => m.rol === 'claude' && m.texto.trim())) {
+      void api.guardarConversacion(idRef.current, lista).catch(() => {});
+    }
+  };
+
+  /** «Sí» o «No» a una propuesta: queda escrito en la conversación. */
+  const resolver = (i: number, indice: number, estado: 'hecho' | 'no') => {
+    setMensajes((prev) => {
+      const copia = prev.map((m, j) => (j === i ? { ...m, texto: marcarPropuesta(m.texto, indice, estado) } : m));
+      guardar(copia);
+      return copia;
+    });
+  };
+
+  const nueva = () => {
+    idRef.current = crypto.randomUUID();
+    setMensajes([]);
+  };
+
+  const abrir = async (id: string) => {
+    try {
+      const c = await api.conversacion(id);
+      idRef.current = c.id;
+      setMensajes(c.mensajes.map((m) => (m.rol === 'claude' ? { ...m, texto: vencerPropuestas(m.texto) } : m)));
+      setHoja(null);
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : 'No se pudo abrir');
+    }
+  };
   const [pregunta, setPregunta] = useState('');
   const [pensando, setPensando] = useState(false);
   const [disponible, setDisponible] = useState<boolean | null>(null);
@@ -100,7 +138,7 @@ export function Consejero() {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mensajes: conMiPregunta }),
+        body: JSON.stringify({ mensajes: conMiPregunta, offset: new Date().getTimezoneOffset() }),
         signal: control.signal,
       });
 
@@ -131,6 +169,7 @@ export function Consejero() {
        * indistinguible de «sigue pensando»: no hay error, no hay texto, y la
        * burbuja se queda animandose sin que nunca llegue nada.
        */
+      if (acumulado.trim()) guardar([...conMiPregunta, { rol: 'claude', texto: acumulado }]);
       if (!acumulado.trim()) {
         setMensajes((prev) => {
           const copia = [...prev];
@@ -182,10 +221,28 @@ export function Consejero() {
     <div className="space-y-4">
       <div>
         <h1 className="t-seccion font-semibold txt tracking-tight">Consejero</h1>
-        <p className="t-nota txt-3 mt-0.5">
-          Ve todos tus números. La conversación no se guarda.
-        </p>
+        <div className="flex gap-2 mt-2">
+          <button
+            onClick={() => setHoja('conversaciones')}
+            className="flex-1 min-h-11 rounded-2xl superficie borde border t-nota font-medium txt-2 flex items-center justify-center gap-1.5"
+          >
+            <Icono nombre="book-open" size={15} /> Conversaciones
+          </button>
+          <button
+            onClick={() => setHoja('memoria')}
+            className="flex-1 min-h-11 rounded-2xl superficie borde border t-nota font-medium txt-2 flex items-center justify-center gap-1.5"
+          >
+            <Icono nombre="notebook-pen" size={15} /> Lo que recuerda
+          </button>
+        </div>
       </div>
+
+      <Hoja abierta={hoja === 'conversaciones'} alCerrar={() => setHoja(null)} titulo="Conversaciones">
+        {hoja === 'conversaciones' && <ListaConversaciones alAbrir={(id) => void abrir(id)} actual={idRef.current} />}
+      </Hoja>
+      <Hoja abierta={hoja === 'memoria'} alCerrar={() => setHoja(null)} titulo="Lo que recuerda">
+        {hoja === 'memoria' && <Memoria />}
+      </Hoja>
 
       {mensajes.length === 0 ? (
         <Tarjeta className="space-y-2.5">
@@ -216,7 +273,9 @@ export function Consejero() {
                   ? 'bg-marca-600 text-white'
                   : 'superficie borde border txt',
               )}>
-                {m.texto || (
+                {m.texto ? (m.rol === 'claude'
+                  ? <TextoConsejero texto={m.texto} alVerMovimiento={alVerMovimiento} alResolver={(ix, e) => resolver(i, ix, e)} />
+                  : m.texto) : (
                   <span className="inline-flex gap-1 py-1" aria-label="Pensando">
                     {[0, 1, 2].map((p) => (
                       <span
@@ -275,10 +334,10 @@ export function Consejero() {
 
       {mensajes.length > 0 && !pensando && (
         <button
-          onClick={() => setMensajes([])}
+          onClick={nueva}
           className="w-full min-h-11 t-nota txt-3"
         >
-          Empezar de nuevo
+          Nueva conversación
         </button>
       )}
 
@@ -287,6 +346,99 @@ export function Consejero() {
         decisiones grandes conviene consultarlas con alguien que responda por
         ellas.
       </p>
+    </div>
+  );
+}
+
+function ListaConversaciones({ alAbrir, actual }: { alAbrir: (id: string) => void; actual: string }) {
+  const { avisar } = useStore();
+  const [lista, setLista] = useState<{ id: string; titulo: string; updatedAt: number }[] | null>(null);
+  useEffect(() => {
+    api.conversaciones().then((r) => setLista(r.conversaciones)).catch(() => setLista([]));
+  }, []);
+
+  const borrar = async (id: string) => {
+    setLista((l) => l?.filter((c) => c.id !== id) ?? l);
+    await api.borrarConversacion(id).catch((e) => avisar(e instanceof Error ? e.message : 'No se pudo borrar'));
+  };
+
+  if (lista === null) return <p className="t-nota txt-3 text-center py-6">Cargando…</p>;
+  if (lista.length === 0) return <p className="t-nota txt-3 text-center py-6">Todavía no hay conversaciones.</p>;
+  return (
+    <div className="divide-y divide-[var(--borde)]">
+      {lista.map((c) => (
+        <div key={c.id} className="flex items-center gap-2">
+          <button onClick={() => alAbrir(c.id)} className="flex-1 min-w-0 text-left py-3">
+            <p className={cn('t-fila truncate', c.id === actual ? 'font-semibold txt' : 'txt')}>{c.titulo}</p>
+            <p className="t-nota txt-3">
+              {new Date(c.updatedAt).toLocaleDateString('es', { day: 'numeric', month: 'short' }).replace('.', '')}
+            </p>
+          </button>
+          <button
+            onClick={() => void borrar(c.id)}
+            aria-label="Borrar conversación"
+            className="w-11 h-11 flex items-center justify-center txt-3"
+          >
+            <Icono nombre="trash-2" size={16} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Memoria() {
+  const { avisar, members } = useStore();
+  const [notas, setNotas] = useState<{ id: string; tipo: 'acuerdo' | 'meta'; texto: string; createdBy: string | null; createdAt: number }[] | null>(null);
+  useEffect(() => {
+    api.notasConsejero().then((r) => setNotas(r.notas)).catch(() => setNotas([]));
+  }, []);
+
+  const borrar = async (id: string) => {
+    setNotas((l) => l?.filter((n) => n.id !== id) ?? l);
+    await api.borrarNotaConsejero(id).catch((e) => avisar(e instanceof Error ? e.message : 'No se pudo borrar'));
+  };
+
+  if (notas === null) return <p className="t-nota txt-3 text-center py-6">Cargando…</p>;
+  if (notas.length === 0) {
+    return (
+      <p className="t-nota txt-3 text-center py-6 px-4">
+        Nada todavía. Cuéntale un acuerdo o una meta en la conversación.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      {(['acuerdo', 'meta'] as const).map((tipo) => {
+        const suyas = notas.filter((n) => n.tipo === tipo);
+        if (suyas.length === 0) return null;
+        return (
+          <div key={tipo}>
+            <p className="t-nota font-medium txt-2 mb-1">{tipo === 'acuerdo' ? 'Acuerdos' : 'Metas'}</p>
+            <div className="divide-y divide-[var(--borde)]">
+              {suyas.map((n) => (
+                <div key={n.id} className="flex items-start gap-2">
+                  <div className="flex-1 min-w-0 py-3">
+                    <p className="t-fila txt">{n.texto}</p>
+                    <p className="t-nota txt-3">
+                      {[members.find((m) => m.id === n.createdBy)?.displayName,
+                        new Date(n.createdAt).toLocaleDateString('es', { day: 'numeric', month: 'short' }).replace('.', '')]
+                        .filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => void borrar(n.id)}
+                    aria-label="Olvidar"
+                    className="w-11 h-11 flex items-center justify-center txt-3"
+                  >
+                    <Icono nombre="trash-2" size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

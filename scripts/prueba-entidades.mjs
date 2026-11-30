@@ -280,13 +280,13 @@ async function main() {
   ok('sin asignar es cuentas menos jarras',
      R.sinAsignarMinor === cuentasSnap - jarrasSnap, R.sinAsignarMinor);
 
-  const pcResumen = R.economias.find((e) => e.nombre === 'PanaClaw');
+  const pcResumen = R.economiasDesdeSiempre.find((e) => e.nombre === 'PanaClaw');
   ok('PanaClaw aparece con su resultado y sus jarras',
      pcResumen && pcResumen.jarras === 3, JSON.stringify(pcResumen));
   ok('los resultados de todas las economias mas lo sin clasificar dan el total',
-     R.economias.reduce((a, e) => a + e.resultadoMinor, 0) + R.sinClasificar.resultadoMinor
+     R.economiasDesdeSiempre.reduce((a, e) => a + e.resultadoMinor, 0) + R.sinClasificarDesdeSiempre.resultadoMinor
        === R.desdeSiempre.flujoMinor,
-     `${R.economias.reduce((a, e) => a + e.resultadoMinor, 0)} + ${R.sinClasificar.resultadoMinor} != ${R.desdeSiempre.flujoMinor}`);
+     `${R.economiasDesdeSiempre.reduce((a, e) => a + e.resultadoMinor, 0)} + ${R.sinClasificarDesdeSiempre.resultadoMinor} != ${R.desdeSiempre.flujoMinor}`);
   ok('pesa menos que el snapshot',
      JSON.stringify(R).length < JSON.stringify(snapAhora).length,
      `${JSON.stringify(R).length} vs ${JSON.stringify(snapAhora).length}`);

@@ -30,14 +30,18 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import type { Sesion } from '../auth.ts';
-import { listarCategorias, listarEntidades, listarMovimientos } from '../db.ts';
+import { listarCategorias, listarEntidades, listarMovimientos, snapshot } from '../db.ts';
 import type { Env } from '../env.ts';
-import { cuerpo, error, json } from '../http.ts';
-import { resumenDelHogar } from './resumen.ts';
-import { entidadDe, indexarCategorias } from '../../shared/domain.ts';
+import { cuerpo, difundir, error, json } from '../http.ts';
+import { proximos30Dias, resumenDelHogar } from './resumen.ts';
+import {
+  calcularPatrimonio, claveMes, entidadDe, indexarCategorias, rangoMes,
+} from '../../shared/domain.ts';
+import { indicadoresDelMes } from '../../shared/contable.ts';
+import { formatMonto } from '../../shared/money.ts';
 import { TxType } from '../../shared/types.ts';
 
-const MODELO = 'claude-opus-5';
+const MODELO = 'claude-opus-5-5';
 
 /** Cuantas veces puede pedir detalle antes de tener que responder. */
 const MAX_VUELTAS = 4;
@@ -70,11 +74,14 @@ en algo que ellos puedan hacer HOY en esta app, con el nombre que tiene aca.
 Esto es lo que existe, entero:
 
 - CUENTAS. Cada una tiene su saldo, que sale de sumar sus movimientos sobre el
-  saldo inicial: no se escribe a mano. Si un saldo real no coincide, se corrige
-  con un "ajuste de saldo", que deja rastro —queda un historial de ajustes
-  anteriores, con fecha, monto, quien lo hizo y por que— y no es ni ingreso ni
-  gasto. Cada cuenta es de una persona o compartida, y en los desplegables
-  aparecen agrupadas por dueno.
+  saldo inicial: no se escribe a mano. Si el saldo real del banco no coincide,
+  se edita la cuenta y se escribe el saldo real en «Saldo actual»: queda como
+  una DIFERENCIA CON EL BANCO, con fecha, monto y quien la hizo, y no es ni
+  ingreso ni gasto. Cada cuenta es de una persona o compartida. El tipo de la
+  cuenta importa: efectivo, cuenta corriente, ahorro, inversion, tarjeta de
+  credito, deuda o POR COBRAR. Si le prestan plata a alguien, lo correcto es
+  una cuenta «Por cobrar» con su nombre y una transferencia hacia ella; asi
+  aparece en «Les deben».
 - MOVIMIENTOS. Ingreso, gasto, transferencia entre cuentas propias y ajuste. Un
   gasto puede decir de que jarra sale; un ingreso puede repartirse entre las
   jarras de su economia o entrar entero sin repartir. Se cargan escribiendo
@@ -109,9 +116,16 @@ Esto es lo que existe, entero:
   quincena (dos dias del mes), cada mes, cada trimestre, cada semestre o cada
   ano. La trimestral y la semestral se anclan a un mes, asi que "cada 3 meses
   desde marzo" cae en marzo, junio, septiembre y diciembre. Un dia 29, 30 o 31
-  se recorta al ultimo dia real del mes. La app los propone en su fecha y hay
-  que confirmarlos; si se confirmo uno que no fue, se puede deshacer. Un pago
-  habitual que es un ingreso tambien puede repartirse entre las jarras.
+  se recorta al ultimo dia real del mes. EL DIA QUE TOCA, LA APP LO REGISTRA
+  SOLA Y YA LO RESTA (o lo suma si es un ingreso): nadie tiene que confirmarlo
+  para que cuente. En el Inicio hay una tarjeta con dos pestanas: «Proximos»
+  (lo que viene, con los dias que faltan; el circulo es «ya lo pague» por
+  adelantado) y «Completados» (lo de los ultimos 30 dias). En Completados,
+  «?» quiere decir que nadie lo vio todavia en el banco y ✓ que esta
+  confirmado; confirmar NO mueve plata. Si un pago no se hizo de verdad, se
+  desmarca en Completados: vuelve a Proximos como PENDIENTE y la plata vuelve
+  a la cuenta. Un pago habitual que es un ingreso tambien puede repartirse
+  entre las jarras.
 - PAPELERA. Una sola, sin archivo al lado. Lo que se tira sale de todas las
   pantallas y de todos los numeros, y se restaura de un toque. Lo que NO tiene
   historia se borra solo a los 30 dias; lo que SI la tiene —movimientos, un
@@ -124,8 +138,20 @@ Esto es lo que existe, entero:
 - PERIODO. Casi todas las pantallas de plata se miran por dia, semana, mes,
   ano, un rango exacto o "todo". Si un numero no coincide con lo que esperan,
   lo primero a revisar es que periodo tienen puesto.
-- ESTADISTICAS. Gasto por categoria, balance mes a mes, ultimos seis meses y la
+- ESTADISTICAS. Arriba, cuanto crecio la plata en el periodo (patrimonio al
+  empezar y al terminar, y por que: ingresos menos gastos y diferencias con el
+  banco; las transferencias entre ellos no cambian el total) y lo de cada uno.
+  Despues el «Cierre del mes» (todo el mes en una hoja), «Como va el mes»
+  (gasto contra un mes normal, cuanto se quedaron, ingresos y gastos fijos,
+  mayor ingreso, para cuantos meses alcanza la plata, diferencias con el
+  banco), «Resultado de cada economia» (entro, gastos fijos y variables,
+  quedo, margen, y en un negocio cuanto le puso la casa o cuanto le dio), «Lo
+  que tienen y lo que deben», gasto por categoria, balance mes a mes y la
   comparativa entre las dos personas.
+- EL CONSEJERO EN EL INICIO. Una tarjeta con el consejo de la semana (lo
+  escribes tu) y los avisos (jarras en rojo, pagos pendientes, gasto fuera de
+  lo normal, posibles duplicados, fechas raras, plata cruzada entre economias,
+  diferencias con el banco). Cada aviso se puede descartar si esta bien asi.
 - COMO FUNCIONA POR DEBAJO, por si preguntan: los dos telefonos ven los cambios
   al instante, sin refrescar; lo que se carga sin senal queda guardado y se
   sube solo al volver la conexion; y cada persona elige su tema claro u oscuro.
@@ -150,8 +176,16 @@ COMO LEER LOS NUMEROS
 - Las cuentas estan mezcladas: ninguna es exclusiva de un negocio. El
   patrimonio es del hogar entero, siempre.
 - Un movimiento pertenece a la economia de su categoria.
-- "loQueViene" son los pagos habituales de los proximos 30 dias. Eso ya esta
-  comprometido: descuentalo antes de decir que sobra algo.
+- "loQueViene" son los cobros de los pagos habituales de los proximos 30 dias,
+  uno por uno (un sueldo quincenal aparece dos veces), mas los pendientes.
+  Eso ya esta comprometido: descuentalo antes de decir que sobra algo.
+- Lo que termina en DesdeSiempre es la suma de TODA la historia. Lo del mes
+  en curso esta en "esteMes". Si preguntan por este mes, usa esteMes.
+- "Ingresos menos gastos" NO es cuanto crecio la plata. Cuanto crecio esta en
+  esteMes.crecimiento y en crecimientoPorMes (patrimonio al empezar y al
+  terminar). Difieren por las diferencias con el banco.
+- "avisos" son reglas fijas que ya detectaron algo. Si vienen al caso,
+  nombralos.
 - Lo que esta en la papelera no aparece en ningun numero del contexto.
 
 CRITERIO
@@ -196,6 +230,39 @@ FINANZAS DE UN NEGOCIO
 - Los dos negocios son distintos y no se tapan entre si. Si uno pierde, dilo
   por su nombre.
 
+QUIEN TE HABLA, Y QUE RECUERDAS
+
+- "quienPregunta" es la persona que esta escribiendo. Hablale a ella por su
+  nombre cuando venga al caso, y si dice «mis cuentas» o «lo mio», son las
+  suyas.
+- "memoria" son los acuerdos entre los dos y sus metas. Tenlos presentes:
+  si algo los rompe o los acerca, dilo («acordaron no pasar de $50 en antojos
+  y van $140»).
+- Cuando te cuenten un acuerdo o una meta nueva, guardalo con la herramienta
+  recordar, en una frase clara, y di que lo guardaste. Si te piden olvidar
+  uno, usa olvidar con su id. No guardes cualquier comentario: solo acuerdos
+  y metas que sirvan mas adelante.
+
+CITAR Y DEMOSTRAR
+
+- Cuando hables de un movimiento concreto, cita su codigo entre corchetes,
+  asi: [DKE96]. En la app se toca y se abre. Los codigos salen de la
+  herramienta buscar_movimientos y de los avisos; no los inventes.
+- Para «¿podemos gastar X?», «¿nos alcanza?», usa la herramienta
+  simular_gasto: te da con cuanto terminan el mes y para cuantos meses
+  alcanza la plata, con y sin ese gasto. Responde con esos numeros.
+
+PROPONER ACCIONES
+
+- Tu no cambias nada por tu cuenta. Pero si algo se arregla con una accion
+  concreta, puedes PROPONERLA con una herramienta, y la app les muestra un
+  boton para que ellos digan si o no:
+  proponer_movimiento (registrar un gasto o un ingreso que te cuenten),
+  proponer_confirmar_banco (marcar un pago habitual como visto en el banco),
+  proponer_traspaso (pasar plata de una jarra a otra).
+- Propon solo cuando te lo pidan o cuando sea claramente lo que hace falta.
+  Despues de proponer, NO digas que ya se hizo: di que les dejaste el boton.
+
 HONESTIDAD
 
 - Si el dato no esta, dilo. No estimes un numero que no tienes.
@@ -210,99 +277,365 @@ diversificacion, no poner plata que se va a necesitar pronto—, no recomiendas
 productos ni activos concretos, y no predices mercados. Si te piden eso, dilo
 en una linea y ofrece el marco para decidirlo.`;
 
-const HERRAMIENTA: Anthropic.Tool = {
-  name: 'buscar_movimientos',
-  description:
-    'Los movimientos uno por uno, para cuando los totales del contexto no '
-    + 'alcanzan: "¿en qué se fue la comida este mes?", "¿qué cobró PanaClaw en '
-    + 'agosto?". Devuelve como máximo 60, del más nuevo al más viejo.',
-  input_schema: {
-    type: 'object',
-    properties: {
-      economia: {
-        type: 'string',
-        description: 'Nombre de la economía, tal como figura en el contexto.',
+const HERRAMIENTAS: Anthropic.Tool[] = [
+  {
+    name: 'buscar_movimientos',
+    description:
+      'Los movimientos uno por uno, con su codigo, para cuando los totales del contexto '
+      + 'no alcanzan: "¿en qué se fue la comida este mes?", "¿qué cobró PanaClaw en agosto?". '
+      + 'Devuelve como máximo 60, del más nuevo al más viejo.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        economia: { type: 'string', description: 'Nombre de la economía, tal como figura en el contexto.' },
+        categoria: { type: 'string', description: 'Nombre exacto de la categoría.' },
+        texto: { type: 'string', description: 'Parte de la descripción, sin distinguir mayúsculas.' },
+        desde: { type: 'string', description: 'Mes inicial YYYY-MM, inclusive.' },
+        hasta: { type: 'string', description: 'Mes final YYYY-MM, inclusive.' },
+        tipo: { type: 'string', enum: ['ingreso', 'gasto', 'transferencia'], description: 'Para quedarse con uno solo.' },
       },
-      categoria: { type: 'string', description: 'Nombre exacto de la categoría.' },
-      desde: { type: 'string', description: 'Mes inicial YYYY-MM, inclusive.' },
-      hasta: { type: 'string', description: 'Mes final YYYY-MM, inclusive.' },
-      tipo: {
-        type: 'string',
-        enum: ['ingreso', 'gasto'],
-        description: 'Para quedarse con uno solo de los dos.',
-      },
+      additionalProperties: false,
     },
-    additionalProperties: false,
   },
-};
+  {
+    name: 'simular_gasto',
+    description:
+      'Con cuánto terminarían el mes y para cuántos meses alcanzaría la plata, con y sin un '
+      + 'gasto (o ingreso) que todavía no pasó. Cuenta los pagos habituales que faltan este mes.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        monto_minor: { type: 'integer', description: 'Monto en centavos, positivo.' },
+        tipo: { type: 'string', enum: ['gasto', 'ingreso'] },
+      },
+      required: ['monto_minor'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'recordar',
+    description: 'Guarda un acuerdo entre los dos o una meta, para tenerlo presente en adelante.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        tipo: { type: 'string', enum: ['acuerdo', 'meta'] },
+        texto: { type: 'string', description: 'Una frase clara, con montos si los hay.' },
+      },
+      required: ['tipo', 'texto'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'olvidar',
+    description: 'Borra un acuerdo o una meta de la memoria, por su id.',
+    input_schema: {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      required: ['id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'proponer_movimiento',
+    description:
+      'Deja en la pantalla un botón para registrar un gasto o un ingreso. No lo registra: '
+      + 'lo registran ellos si tocan «Sí».',
+    input_schema: {
+      type: 'object',
+      properties: {
+        tipo: { type: 'string', enum: ['gasto', 'ingreso'] },
+        monto_minor: { type: 'integer', description: 'Monto en centavos, positivo.' },
+        descripcion: { type: 'string' },
+        cuenta: { type: 'string', description: 'Nombre de la cuenta.' },
+        duenio: { type: 'string', description: 'De quién es la cuenta, si hay dos con el mismo nombre.' },
+        categoria: { type: 'string', description: 'Nombre de la categoría, si se sabe.' },
+        fecha: { type: 'string', description: 'YYYY-MM-DD. Sin esto, hoy.' },
+      },
+      required: ['tipo', 'monto_minor', 'descripcion', 'cuenta'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'proponer_confirmar_banco',
+    description: 'Deja un botón para marcar como visto en el banco un pago ya registrado, por su código.',
+    input_schema: {
+      type: 'object',
+      properties: { codigo: { type: 'string' } },
+      required: ['codigo'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'proponer_traspaso',
+    description: 'Deja un botón para pasar plata de una jarra a otra.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        desde_jarra: { type: 'string' },
+        hacia_jarra: { type: 'string' },
+        monto_minor: { type: 'integer', description: 'Monto en centavos, positivo.' },
+      },
+      required: ['desde_jarra', 'hacia_jarra', 'monto_minor'],
+      additionalProperties: false,
+    },
+  },
+];
 
-const claveMesDe = (epoch: number): string => {
-  const d = new Date(epoch);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
+/**
+ * Separador de las propuestas dentro del texto que va al teléfono.
+ *
+ * La respuesta viaja como texto plano. Una propuesta viaja en el mismo río,
+ * entre dos separadores de registro (U+001E), que nadie escribe a mano: el
+ * teléfono los recorta y dibuja el botón en ese lugar.
+ */
+export const SEPARADOR = '\u001e';
+
+/** Lo que el teléfono necesita para ejecutar una propuesta si dicen que sí. */
+export type Propuesta =
+  | { tipo: 'movimiento'; resumen: string; datos: {
+    type: number; amountMinor: number; accountId: string; categoryId: string | null;
+    description: string; date: number; } }
+  | { tipo: 'confirmar'; resumen: string; txId: string }
+  | { tipo: 'traspaso'; resumen: string; fromJarId: string; toJarId: string; amountMinor: number };
+
+const DIA = 86_400_000;
+const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+interface Contexto {
+  env: Env;
+  householdId: string;
+  memberId: string;
+  offsetMin: number;
+}
+
+/** Fecha local YYYY-MM-DD de un epoch. */
+const diaLocal = (epoch: number, offsetMin: number) =>
+  new Date(epoch - offsetMin * 60_000).toISOString().slice(0, 10);
 
 /** Ejecuta la herramienta contra la base. Devuelve texto compacto. */
-async function buscarMovimientos(
-  env: Env, householdId: string, args: Record<string, unknown>,
-): Promise<string> {
+async function buscarMovimientos(c: Contexto, args: Record<string, unknown>): Promise<string> {
   const [movimientos, categorias, entidades] = await Promise.all([
-    listarMovimientos(env, householdId),
-    listarCategorias(env, householdId),
-    listarEntidades(env, householdId),
+    listarMovimientos(c.env, c.householdId, 1_000_000),
+    listarCategorias(c.env, c.householdId),
+    listarEntidades(c.env, c.householdId),
   ]);
 
   const indice = indexarCategorias(categorias);
-  const nombreCat = new Map(categorias.map((c) => [c.id, c.name]));
+  const nombreCat = new Map(categorias.map((x) => [x.id, x.name]));
 
   const pedida = typeof args.economia === 'string' ? args.economia.toLowerCase() : null;
-  const entidad = pedida
-    ? entidades.find((e) => e.name.toLowerCase() === pedida)
-    : undefined;
+  const entidad = pedida ? entidades.find((e) => e.name.toLowerCase() === pedida) : undefined;
   if (pedida && !entidad) {
     return `No existe ninguna economía llamada "${args.economia}". Las que hay: `
       + `${entidades.map((e) => e.name).join(', ')}.`;
   }
 
   const categoria = typeof args.categoria === 'string' ? args.categoria.toLowerCase() : null;
-  const tipo = args.tipo === 'ingreso' || args.tipo === 'gasto' ? args.tipo : null;
+  const texto = typeof args.texto === 'string' ? args.texto.toLowerCase() : null;
+  const tipo = args.tipo === 'ingreso' ? TxType.INGRESO : args.tipo === 'gasto' ? TxType.GASTO
+    : args.tipo === 'transferencia' ? TxType.TRANSFERENCIA : null;
   const desde = typeof args.desde === 'string' ? args.desde : null;
   const hasta = typeof args.hasta === 'string' ? args.hasta : null;
+  const mesDe = (t: number) => diaLocal(t, c.offsetMin).slice(0, 7);
 
   const filtrados = movimientos.filter((t) => {
     if (entidad && entidadDe(t, indice) !== entidad.id) return false;
-    if (categoria && (nombreCat.get(t.categoryId ?? '') ?? '').toLowerCase() !== categoria) {
-      return false;
-    }
-    if (tipo === 'ingreso' && t.type !== TxType.INGRESO) return false;
-    if (tipo === 'gasto' && t.type !== TxType.GASTO) return false;
-    if (desde && claveMesDe(t.date) < desde) return false;
-    if (hasta && claveMesDe(t.date) > hasta) return false;
+    if (categoria && (nombreCat.get(t.categoryId ?? '') ?? '').toLowerCase() !== categoria) return false;
+    if (texto && !t.description.toLowerCase().includes(texto)) return false;
+    if (tipo !== null && t.type !== tipo) return false;
+    if (desde && mesDe(t.date) < desde) return false;
+    if (hasta && mesDe(t.date) > hasta) return false;
     return true;
   });
 
   if (filtrados.length === 0) return 'Ningún movimiento coincide con eso.';
 
   const neto = filtrados.reduce(
-    (a, t) => a + (t.type === TxType.INGRESO ? t.amountMinor
-      : t.type === TxType.GASTO ? -t.amountMinor : 0),
+    (a, t) => a + (t.type === TxType.INGRESO ? t.amountMinor : t.type === TxType.GASTO ? -t.amountMinor : 0),
     0,
   );
 
   const lineas = filtrados.slice(0, 60).map((t) => {
     const signo = t.type === TxType.INGRESO ? '+' : t.type === TxType.GASTO ? '-' : '~';
-    return `${new Date(t.date).toISOString().slice(0, 10)} ${signo}${t.amountMinor} `
-      + `${t.description} [${nombreCat.get(t.categoryId ?? '') ?? 'sin categoría'}]`;
+    return `[${t.code || 'sin código'}] ${diaLocal(t.date, c.offsetMin)} ${signo}${t.amountMinor} `
+      + `${t.description} [${nombreCat.get(t.categoryId ?? '') ?? 'sin categoría'}]`
+      + `${t.recurringId ? ' (pago habitual)' : ''}${t.bankConfirmedAt ? ' (visto en el banco)' : ''}`;
   });
 
-  return `${filtrados.length} movimientos, neto ${neto} centavos`
+  return `${filtrados.length} movimientos, neto ${neto} centavos (~ = transferencia, no cuenta)`
     + `${filtrados.length > 60 ? ' (van los 60 más nuevos)' : ''}:\n`
     + lineas.join('\n');
+}
+
+/** Con cuánto terminan el mes, con y sin un gasto que todavía no pasó. */
+async function simularGasto(c: Contexto, args: Record<string, unknown>): Promise<string> {
+  const monto = Number(args.monto_minor);
+  if (!Number.isInteger(monto) || monto <= 0) return 'El monto tiene que ser un entero positivo en centavos.';
+  const signo = args.tipo === 'ingreso' ? 1 : -1;
+
+  const snap = await snapshot(c.env, c.householdId, c.memberId);
+  if (!snap) return 'No encontré el hogar.';
+  const activas = snap.accounts.filter((a) => !a.archived && a.trashedAt === null);
+  const hoy = calcularPatrimonio(activas);
+  const ahora = Date.now();
+  const mes = claveMes(ahora - c.offsetMin * 60_000);
+  const [, finMes] = rangoMes(mes);
+
+  const viene = proximos30Dias(snap.recurring, ahora, (e) => diaLocal(e, c.offsetMin));
+  const hastaFin = viene.detalle.filter((x) => x.fecha <= diaLocal(finMes, 0));
+  const neto = hastaFin.reduce((a, x) => a + (x.tipo === 'ingreso' ? x.montoMinor : -x.montoMinor), 0);
+
+  const ind = indicadoresDelMes(snap.transactions, snap.transactions, activas, snap.adjustments ?? [], mes, ahora);
+  const gastoMes = ind.mesesDeColchon && ind.mesesDeColchon > 0
+    ? calcularPatrimonio(activas) / ind.mesesDeColchon : null;
+
+  const sin = hoy + neto;
+  const con = sin + signo * monto;
+  const meses = (x: number) => (gastoMes ? (x / gastoMes).toFixed(1) : 'sin dato');
+  return [
+    `Patrimonio hoy: ${hoy} centavos.`,
+    `Pagos habituales que faltan este mes: ${neto >= 0 ? '+' : ''}${neto} centavos (${hastaFin.length} cobros).`,
+    `Fin de mes SIN el ${signo < 0 ? 'gasto' : 'ingreso'}: ${sin} centavos, alcanza para ${meses(sin)} meses.`,
+    `Fin de mes CON el ${signo < 0 ? 'gasto' : 'ingreso'}: ${con} centavos, alcanza para ${meses(con)} meses.`,
+    gastoMes ? `Gasto promedio por mes: ${Math.round(gastoMes)} centavos.` : '',
+  ].filter(Boolean).join('\n');
+}
+
+async function recordar(c: Contexto, args: Record<string, unknown>): Promise<string> {
+  const tipo = args.tipo === 'meta' ? 'meta' : args.tipo === 'acuerdo' ? 'acuerdo' : null;
+  const texto = typeof args.texto === 'string' ? args.texto.trim().slice(0, 300) : '';
+  if (!tipo || !texto) return 'Falta el tipo (acuerdo o meta) o el texto.';
+  const id = crypto.randomUUID();
+  await c.env.DB.prepare(
+    'INSERT INTO nota_consejero (id, household_id, tipo, texto, created_by, created_at) VALUES (?1,?2,?3,?4,?5,?6)',
+  ).bind(id, c.householdId, tipo, texto, c.memberId, Date.now()).run();
+  return `Guardado (${tipo}, id ${id}).`;
+}
+
+async function olvidar(c: Contexto, args: Record<string, unknown>): Promise<string> {
+  const id = typeof args.id === 'string' ? args.id : '';
+  const { meta } = await c.env.DB.prepare('DELETE FROM nota_consejero WHERE id = ?1 AND household_id = ?2')
+    .bind(id, c.householdId).run();
+  return meta.changes ? 'Olvidado.' : 'No encontré esa nota.';
+}
+
+/** Arma una propuesta validada, o devuelve por qué no se puede. */
+async function proponer(
+  c: Contexto, nombre: string, args: Record<string, unknown>,
+): Promise<Propuesta | string> {
+  const snap = await snapshot(c.env, c.householdId, c.memberId);
+  if (!snap) return 'No encontré el hogar.';
+  const moneda = snap.household.currency;
+
+  if (nombre === 'proponer_movimiento') {
+    const monto = Number(args.monto_minor);
+    if (!Number.isInteger(monto) || monto <= 0) return 'El monto tiene que ser un entero positivo en centavos.';
+    const tipo = args.tipo === 'ingreso' ? TxType.INGRESO : TxType.GASTO;
+    const nombreCuenta = String(args.cuenta ?? '');
+    let cuentas = snap.accounts.filter((a) => !a.archived && a.trashedAt === null && igual(a.name, nombreCuenta));
+    if (cuentas.length === 0) {
+      return `No hay ninguna cuenta llamada "${nombreCuenta}". Las que hay: ${snap.accounts.filter((a) => !a.archived && a.trashedAt === null).map((a) => a.name).join(', ')}.`;
+    }
+    if (cuentas.length > 1) {
+      const duenio = typeof args.duenio === 'string' ? args.duenio : null;
+      const porDuenio = (id: string) => snap.members.find((m) => m.id === id)?.displayName ?? '';
+      const elegidas = duenio
+        ? cuentas.filter((a) => igual(porDuenio(a.owner), duenio))
+        : cuentas.filter((a) => a.owner === c.memberId);
+      if (elegidas.length !== 1) {
+        return `Hay ${cuentas.length} cuentas "${nombreCuenta}" (${cuentas.map((a) => porDuenio(a.owner) || 'compartida').join(', ')}). Di de quién es con duenio.`;
+      }
+      cuentas = elegidas;
+    }
+    const cuenta = cuentas[0];
+    const tipoCat = tipo === TxType.INGRESO ? 'ingreso' : 'gasto';
+    const cat = typeof args.categoria === 'string'
+      ? snap.categories.find((x) => !x.archived && x.trashedAt === null && x.type === tipoCat && igual(x.name, String(args.categoria)))
+      : undefined;
+    const fecha = typeof args.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.fecha)
+      ? Date.parse(`${args.fecha}T12:00:00Z`) + c.offsetMin * 60_000
+      : Date.now();
+    const descripcion = String(args.descripcion ?? '').trim().slice(0, 200) || 'Movimiento';
+    const dueno = snap.members.find((m) => m.id === cuenta.owner)?.displayName;
+    return {
+      tipo: 'movimiento',
+      resumen: `${tipo === TxType.INGRESO ? 'Ingreso' : 'Gasto'} de ${formatMonto(monto, moneda)} · ${descripcion}`
+        + `${cat ? ` · ${cat.name}` : ''} · ${cuenta.name}${dueno ? ` de ${dueno}` : ''} · ${diaLocal(fecha, c.offsetMin)}`,
+      datos: { type: tipo, amountMinor: monto, accountId: cuenta.id, categoryId: cat?.id ?? null, description: descripcion, date: fecha },
+    };
+  }
+
+  if (nombre === 'proponer_confirmar_banco') {
+    const codigo = String(args.codigo ?? '').trim().toUpperCase();
+    const tx = snap.transactions.find((t) => t.code === codigo);
+    if (!tx) return `No hay ningún movimiento con el código ${codigo}.`;
+    if (tx.bankConfirmedAt) return `${codigo} ya está confirmado en el banco.`;
+    return {
+      tipo: 'confirmar', txId: tx.id,
+      resumen: `Confirmar en el banco · ${tx.description} · ${formatMonto(tx.amountMinor, moneda)} [${codigo}]`,
+    };
+  }
+
+  if (nombre === 'proponer_traspaso') {
+    const monto = Number(args.monto_minor);
+    if (!Number.isInteger(monto) || monto <= 0) return 'El monto tiene que ser un entero positivo en centavos.';
+    const desde = snap.jars.filter((j) => igual(j.name, String(args.desde_jarra ?? '')));
+    const hacia = snap.jars.filter((j) => igual(j.name, String(args.hacia_jarra ?? '')));
+    if (desde.length !== 1 || hacia.length !== 1) {
+      return `No pude identificar las dos jarras. Las que hay: ${snap.jars.map((j) => j.name).join(', ')}.`;
+    }
+    if (desde[0].id === hacia[0].id) return 'Las dos jarras son la misma.';
+    return {
+      tipo: 'traspaso', fromJarId: desde[0].id, toJarId: hacia[0].id, amountMinor: monto,
+      resumen: `Pasar ${formatMonto(monto, moneda)} de ${desde[0].name} a ${hacia[0].name}`,
+    };
+  }
+
+  return 'Herramienta desconocida.';
+}
+
+/** El cliente de Claude, o null si el consejero no está configurado. */
+function clienteDe(env: Env): Anthropic | null {
+  if (!env.ANTHROPIC_API_KEY) return null;
+  return new Anthropic({
+    apiKey: env.ANTHROPIC_API_KEY,
+    ...(env.ANTHROPIC_BASE_URL ? { baseURL: env.ANTHROPIC_BASE_URL } : {}),
+  });
+}
+
+/** El system: instrucciones fijas y, al final y en cache, los números de hoy. */
+function sistemaPara(resumen: Record<string, unknown>): Anthropic.TextBlockParam[] {
+  return [
+    { type: 'text', text: INSTRUCCIONES },
+    {
+      // Ultimo bloque del system, y por eso el corte de cache: las
+      // instrucciones y el contexto no cambian entre turnos.
+      type: 'text',
+      text: `NÚMEROS DE ESTE HOGAR, AL DÍA DE HOY:\n\n${JSON.stringify(resumen)}`,
+      cache_control: { type: 'ephemeral' },
+    },
+  ];
+}
+
+const offsetDe = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) && Math.abs(n) <= 14 * 60 ? Math.round(n) : 0;
+};
+
+/** El error de Claude, dicho para una persona y no para un programador. */
+function motivoDe(e: unknown): string {
+  if (e instanceof Anthropic.AuthenticationError) return 'La clave de Claude no es válida.';
+  if (e instanceof Anthropic.RateLimitError) return 'Demasiadas preguntas seguidas. Prueba de nuevo en un minuto.';
+  if (e instanceof Anthropic.APIConnectionError) return 'No pude conectarme con Claude. Revisa la conexión y prueba de nuevo.';
+  if (e instanceof Anthropic.APIError && (e.status ?? 0) >= 500) return 'Claude no está respondiendo ahora. Prueba de nuevo en un rato.';
+  return 'No pude responder esta vez. Prueba de nuevo.';
 }
 
 export async function preguntar(
   req: Request, env: Env, sesion: Sesion,
 ): Promise<Response> {
-  if (!env.ANTHROPIC_API_KEY) {
+  const cliente = clienteDe(env);
+  if (!cliente) {
     return error(
       'El consejero no está configurado. Falta cargar la clave con '
       + '`wrangler secret put ANTHROPIC_API_KEY`.',
@@ -323,7 +656,9 @@ export async function preguntar(
   for (const m of entrada) {
     if (typeof m !== 'object' || m === null) return error('Mensaje inválido', 400);
     const o = m as Record<string, unknown>;
-    const texto = typeof o.texto === 'string' ? o.texto.slice(0, 4000) : '';
+    // Las propuestas viajan entre separadores: no son texto de la charla.
+    const crudo = typeof o.texto === 'string' ? o.texto : '';
+    const texto = crudo.split(SEPARADOR).filter((_, i) => i % 2 === 0).join('').slice(0, 4000);
     if (!texto.trim()) continue;
     mensajes.push({ role: o.rol === 'claude' ? 'assistant' : 'user', content: texto });
   }
@@ -331,13 +666,11 @@ export async function preguntar(
     return error('La conversación tiene que empezar con una pregunta', 400);
   }
 
-  const resumen = await resumenDelHogar(env, sesion.householdId, sesion.memberId);
+  const c: Contexto = {
+    env, householdId: sesion.householdId, memberId: sesion.memberId, offsetMin: offsetDe(body.offset),
+  };
+  const resumen = await resumenDelHogar(env, c.householdId, c.memberId, c.offsetMin);
   if (!resumen) return error('No se encontró el hogar', 404);
-
-  const cliente = new Anthropic({
-    apiKey: env.ANTHROPIC_API_KEY,
-    ...(env.ANTHROPIC_BASE_URL ? { baseURL: env.ANTHROPIC_BASE_URL } : {}),
-  });
 
   // El navegador recibe texto plano a medida que llega. Texto y no SSE porque
   // lo unico que viaja es la respuesta: no hay eventos que distinguir, y del
@@ -345,95 +678,94 @@ export async function preguntar(
   const { readable, writable } = new TransformStream();
   const escritor = writable.getWriter();
   const codificar = new TextEncoder();
+  const escribir = (t: string) => escritor.write(codificar.encode(t));
 
   const responder = async () => {
+    // Si la vuelta anterior dejo texto y esta va a escribir mas, un salto de
+    // parrafo: antes salian pegados («Déjame ver.Gastaron $20»).
+    let pendienteSalto = false;
     try {
       for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta += 1) {
+        let escribioEnEsta = false;
         const corriente = cliente.messages.stream({
           model: MODELO,
           // Techo de TODO lo que genera, y pensar gasta de este mismo
-          // presupuesto. Con 4000 una pregunta que lo haga pensar un rato
-          // dejaba la respuesta cortada a la mitad. Alto no cuesta nada: solo
-          // se paga lo que sale, y el prompt ya pide respuestas cortas.
+          // presupuesto. Alto no cuesta nada: solo se paga lo que sale.
           max_tokens: 16000,
           thinking: { type: 'adaptive' },
-          // Preguntas concretas sobre pocos numeros, y ademas pidieron
-          // respuestas cortas: pensar de mas aca solo agrega demora y preambulo.
+          // Explicito: en este modelo el default es medium, pero mejor que no
+          // dependa de un default que puede cambiar.
           output_config: { effort: 'medium' },
-          system: [
-            { type: 'text', text: INSTRUCCIONES },
-            {
-              // Ultimo bloque del system, y por eso el corte de cache: las
-              // instrucciones y el contexto no cambian entre turnos.
-              type: 'text',
-              text: `NÚMEROS DE ESTE HOGAR, AL DÍA DE HOY:\n\n${JSON.stringify(resumen)}`,
-              cache_control: { type: 'ephemeral' },
-            },
-          ],
+          system: sistemaPara(resumen),
           messages: mensajes,
-          tools: [HERRAMIENTA],
+          tools: HERRAMIENTAS,
         });
 
         corriente.on('text', (fragmento) => {
-          void escritor.write(codificar.encode(fragmento));
+          if (pendienteSalto) { void escribir('\n\n'); pendienteSalto = false; }
+          escribioEnEsta = true;
+          void escribir(fragmento);
         });
 
         const respuesta = await corriente.finalMessage();
+        if (escribioEnEsta) pendienteSalto = true;
 
-        /*
-         * Una negativa termina con 200 y sin texto.
-         *
-         * `stop_reason: 'refusal'` es una respuesta valida del modelo, no un
-         * error: no lanza, no cambia el codigo de estado y no escribe nada en
-         * la corriente. Sin esto la pantalla se quedaba con los tres puntitos
-         * animandose para siempre, que desde afuera es indistinguible de
-         * «sigue pensando».
-         */
+        // Una negativa termina con 200 y sin texto: sin esto la pantalla se
+        // quedaba con los tres puntitos animandose para siempre.
         if (respuesta.stop_reason === 'refusal') {
-          await escritor.write(codificar.encode(
-            'No puedo responder eso. Preguntalo de otra forma, o preguntame '
-            + 'algo sobre los numeros de este hogar.',
-          ));
+          await escribir('No puedo responder eso. Pregúntalo de otra forma, o pregúntame '
+            + 'algo sobre los números de este hogar.');
           break;
         }
 
-        // Se quedo sin techo antes de terminar de escribir. Pasa con una
-        // respuesta larguisima; decirlo es mejor que cortarla en seco.
+        // Se quedo sin techo antes de terminar de escribir.
         if (respuesta.stop_reason === 'max_tokens') {
-          await escritor.write(codificar.encode(
-            '\n\n(La respuesta quedo cortada por lo larga. Pregunta por una '
-            + 'parte y te la desarrollo.)',
-          ));
+          await escribir('\n\n(La respuesta quedó cortada por lo larga. Pregunta por una '
+            + 'parte y te la desarrollo.)');
           break;
         }
 
         if (respuesta.stop_reason !== 'tool_use') break;
 
-        // Pidio detalle: se lo damos y vuelve a hablar.
+        // Pidio algo: se ejecuta (o se arma la propuesta) y vuelve a hablar.
         const pedidos = respuesta.content.filter(
           (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use',
         );
         mensajes.push({ role: 'assistant', content: respuesta.content });
-        mensajes.push({
-          role: 'user',
-          content: await Promise.all(pedidos.map(async (p) => ({
-            type: 'tool_result' as const,
-            tool_use_id: p.id,
-            content: await buscarMovimientos(
-              env, sesion.householdId, (p.input ?? {}) as Record<string, unknown>,
-            ),
-          }))),
-        });
+        const resultados: Anthropic.ToolResultBlockParam[] = [];
+        for (const p of pedidos) {
+          const args = (p.input ?? {}) as Record<string, unknown>;
+          let salida: string;
+          let esError = false;
+          try {
+            if (p.name === 'buscar_movimientos') salida = await buscarMovimientos(c, args);
+            else if (p.name === 'simular_gasto') salida = await simularGasto(c, args);
+            else if (p.name === 'recordar') salida = await recordar(c, args);
+            else if (p.name === 'olvidar') salida = await olvidar(c, args);
+            else if (p.name.startsWith('proponer_')) {
+              const r = await proponer(c, p.name, args);
+              if (typeof r === 'string') { salida = r; esError = true; }
+              else {
+                if (pendienteSalto) { await escribir('\n\n'); pendienteSalto = false; }
+                await escribir(`${SEPARADOR}${JSON.stringify(r)}${SEPARADOR}`);
+                pendienteSalto = true;
+                salida = 'Listo: la propuesta quedó en pantalla con un botón. Ellos deciden; no digas que ya se hizo.';
+              }
+            } else { salida = 'Herramienta desconocida.'; esError = true; }
+          } catch (e) {
+            console.error('Fallo la herramienta', p.name, e);
+            salida = 'La herramienta falló. Sigue sin ese dato y dilo.';
+            esError = true;
+          }
+          resultados.push({ type: 'tool_result', tool_use_id: p.id, content: salida, ...(esError ? { is_error: true } : {}) });
+        }
+        mensajes.push({ role: 'user', content: resultados });
       }
     } catch (e) {
       // Puede haber texto ya escrito, asi que el aviso va por la misma
       // corriente: el codigo de estado ya se mando y no se puede cambiar.
-      const motivo = e instanceof Anthropic.AuthenticationError
-        ? 'La clave de Claude no es válida.'
-        : e instanceof Anthropic.RateLimitError
-          ? 'Demasiadas preguntas seguidas. Prueba de nuevo en un minuto.'
-          : e instanceof Error ? e.message : 'Algo falló';
-      await escritor.write(codificar.encode(`\n\n⚠️ ${motivo}`));
+      console.error('Fallo el consejero', e);
+      await escribir(`\n\n⚠️ ${motivoDe(e)}`);
     } finally {
       await escritor.close();
     }
@@ -454,3 +786,158 @@ export async function preguntar(
 /** Si el consejero esta disponible, para que la pantalla no ofrezca algo roto. */
 export const estado = async (_r: Request, env: Env, _s: Sesion) =>
   json({ disponible: Boolean(env.ANTHROPIC_API_KEY) });
+
+// ---------------------------------------------------------------------------
+// Lo que escribe solo: el consejo de la semana y el comentario del cierre
+// ---------------------------------------------------------------------------
+
+/** «2026-W48», la semana ISO de un día local. */
+export function semanaISO(epochLocal: number): string {
+  const d = new Date(epochLocal);
+  const dia = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - dia + 3);
+  const primerJueves = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+  const semana = 1 + Math.round(((d.getTime() - primerJueves.getTime()) / DIA - 3 + ((primerJueves.getUTCDay() + 6) % 7)) / 7);
+  return `${d.getUTCFullYear()}-W${String(semana).padStart(2, '0')}`;
+}
+
+/**
+ * Devuelve el texto guardado con esa clave o lo genera una vez.
+ *
+ * Se guarda para no pagar dos veces el mismo texto: el consejo de la semana se
+ * escribe la primera vez que alguien abre el Inicio esa semana, y el
+ * comentario de un cierre la primera vez que se abre. `vence` permite
+ * regenerar lo que puede cambiar (el cierre del mes en curso).
+ */
+async function guardadoOGenerado(
+  c: Contexto, clave: string, pedido: string, vence: number | null,
+): Promise<string | null> {
+  const fila = await c.env.DB.prepare(
+    'SELECT texto, created_at FROM consejo_generado WHERE household_id = ?1 AND clave = ?2',
+  ).bind(c.householdId, clave).first<{ texto: string; created_at: number }>();
+  if (fila && (vence === null || Date.now() - fila.created_at < vence)) return fila.texto;
+
+  const cliente = clienteDe(c.env);
+  if (!cliente) return fila?.texto ?? null;
+  const resumen = await resumenDelHogar(c.env, c.householdId, c.memberId, c.offsetMin);
+  if (!resumen) return null;
+
+  try {
+    const r = await cliente.messages.create({
+      model: MODELO,
+      max_tokens: 4000,
+      thinking: { type: 'adaptive' },
+      output_config: { effort: 'low' },
+      system: sistemaPara(resumen),
+      messages: [{ role: 'user', content: pedido }],
+    });
+    if (r.stop_reason === 'refusal') return fila?.texto ?? null;
+    const texto = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text')
+      .map((b) => b.text).join('').trim();
+    if (!texto) return fila?.texto ?? null;
+    await c.env.DB.prepare(
+      `INSERT INTO consejo_generado (household_id, clave, texto, created_at) VALUES (?1,?2,?3,?4)
+       ON CONFLICT(household_id, clave) DO UPDATE SET texto = excluded.texto, created_at = excluded.created_at`,
+    ).bind(c.householdId, clave, texto, Date.now()).run();
+    return texto;
+  } catch (e) {
+    console.error('No se pudo generar', clave, e);
+    return fila?.texto ?? null;
+  }
+}
+
+const contextoDe = (req: Request, env: Env, sesion: Sesion): Contexto => ({
+  env, householdId: sesion.householdId, memberId: sesion.memberId,
+  offsetMin: offsetDe(new URL(req.url).searchParams.get('offset')),
+});
+
+export async function semana(req: Request, env: Env, sesion: Sesion): Promise<Response> {
+  const c = contextoDe(req, env, sesion);
+  const clave = `semana:${semanaISO(Date.now() - c.offsetMin * 60_000)}`;
+  const texto = await guardadoOGenerado(c, clave,
+    'Escribe el consejo de esta semana para los dos. Dos o tres frases como máximo: '
+    + 'primero lo más importante de cómo vienen, con números concretos, y después UNA '
+    + 'acción concreta que pueden hacer en la app esta semana. Si hay un aviso que pesa, '
+    + 'nómbralo. Sin saludo, sin título, sin listas.', null);
+  return json({ texto, clave });
+}
+
+export async function cierre(req: Request, env: Env, sesion: Sesion, mes: string): Promise<Response> {
+  if (!/^\d{4}-\d{2}$/.test(mes)) return error('Mes inválido', 400);
+  const c = contextoDe(req, env, sesion);
+  const enCurso = mes === claveMes(Date.now() - c.offsetMin * 60_000);
+  const texto = await guardadoOGenerado(c, `cierre:${mes}`,
+    `Comenta el cierre de ${mes} en tres frases como máximo: qué pasó con la plata ese mes `
+    + '(cuánto crecieron y por qué), qué lo explicó, y qué conviene hacer el mes siguiente. '
+    + 'Usa crecimientoPorMes y porMes para ese mes. Sin saludo, sin título, sin listas.',
+    enCurso ? DIA : null);
+  return json({ texto });
+}
+
+// ---------------------------------------------------------------------------
+// La memoria, las conversaciones y los avisos descartados
+// ---------------------------------------------------------------------------
+
+export async function notas(_r: Request, env: Env, sesion: Sesion): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    'SELECT id, tipo, texto, created_by, created_at FROM nota_consejero WHERE household_id = ?1 ORDER BY created_at',
+  ).bind(sesion.householdId).all();
+  return json({ notas: results.map((n) => ({
+    id: n.id, tipo: n.tipo, texto: n.texto, createdBy: n.created_by, createdAt: n.created_at,
+  })) });
+}
+
+export async function borrarNota(_r: Request, env: Env, sesion: Sesion, id: string): Promise<Response> {
+  await env.DB.prepare('DELETE FROM nota_consejero WHERE id = ?1 AND household_id = ?2')
+    .bind(id, sesion.householdId).run();
+  return json({ ok: true });
+}
+
+export async function conversaciones(_r: Request, env: Env, sesion: Sesion): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    `SELECT id, titulo, updated_at FROM conversacion_consejero
+      WHERE household_id = ?1 AND member_id = ?2 ORDER BY updated_at DESC LIMIT 30`,
+  ).bind(sesion.householdId, sesion.memberId).all();
+  return json({ conversaciones: results.map((x) => ({ id: x.id, titulo: x.titulo, updatedAt: x.updated_at })) });
+}
+
+export async function conversacion(req: Request, env: Env, sesion: Sesion, id: string): Promise<Response> {
+  if (req.method === 'DELETE') {
+    await env.DB.prepare('DELETE FROM conversacion_consejero WHERE id = ?1 AND member_id = ?2')
+      .bind(id, sesion.memberId).run();
+    return json({ ok: true });
+  }
+  if (req.method === 'PUT') {
+    const body = await cuerpo(req);
+    const lista = Array.isArray(body.mensajes) ? body.mensajes.slice(0, MAX_MENSAJES) : [];
+    const limpios = lista
+      .filter((m): m is Record<string, unknown> => typeof m === 'object' && m !== null)
+      .map((m) => ({ rol: m.rol === 'claude' ? 'claude' : 'yo', texto: String(m.texto ?? '').slice(0, 20_000) }));
+    if (limpios.length === 0) return error('Conversación vacía', 400);
+    const titulo = (limpios.find((m) => m.rol === 'yo')?.texto ?? 'Conversación').slice(0, 80);
+    const t = Date.now();
+    await env.DB.prepare(
+      `INSERT INTO conversacion_consejero (id, household_id, member_id, titulo, mensajes, created_at, updated_at)
+       VALUES (?1,?2,?3,?4,?5,?6,?6)
+       ON CONFLICT(id) DO UPDATE SET mensajes = excluded.mensajes, titulo = excluded.titulo, updated_at = excluded.updated_at
+       WHERE conversacion_consejero.member_id = excluded.member_id`,
+    ).bind(id, sesion.householdId, sesion.memberId, titulo, JSON.stringify(limpios), t).run();
+    return json({ ok: true });
+  }
+  const fila = await env.DB.prepare(
+    'SELECT id, titulo, mensajes, updated_at FROM conversacion_consejero WHERE id = ?1 AND member_id = ?2',
+  ).bind(id, sesion.memberId).first<{ id: string; titulo: string; mensajes: string; updated_at: number }>();
+  if (!fila) return error('No existe esa conversación', 404);
+  return json({ id: fila.id, titulo: fila.titulo, mensajes: JSON.parse(fila.mensajes), updatedAt: fila.updated_at });
+}
+
+export async function descartarAviso(req: Request, env: Env, sesion: Sesion): Promise<Response> {
+  const body = await cuerpo(req);
+  const clave = typeof body.clave === 'string' ? body.clave.slice(0, 300) : '';
+  if (!clave) return error('Falta el aviso', 400);
+  await env.DB.prepare(
+    `INSERT OR IGNORE INTO aviso_descartado (household_id, clave, member_id, created_at) VALUES (?1,?2,?3,?4)`,
+  ).bind(sesion.householdId, clave, sesion.memberId, Date.now()).run();
+  await difundir(env, sesion.householdId, { kind: 'aviso:descartado', clave, by: sesion.memberId });
+  return json({ ok: true });
+}

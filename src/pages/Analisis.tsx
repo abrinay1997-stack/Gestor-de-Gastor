@@ -21,6 +21,10 @@ import { dentroDe, periodoMes, type Periodo } from '@shared/periodo';
 import { cn, moverMes } from '../lib/utils.ts';
 import { Ficha, Tarjeta, Vacio } from '../components/ui/base.tsx';
 import { SelectorPeriodo } from '../components/ui/periodo.tsx';
+import { TarjetaPatrimonio } from '../components/patrimonio/CambioPatrimonio.tsx';
+import {
+  BotonCierre, TarjetaBalance, TarjetaIndicadores, TarjetaResultados,
+} from '../components/estadisticas/Contable.tsx';
 import { decimalesDe } from '@shared/money';
 
 /**
@@ -170,7 +174,22 @@ export function Analisis() {
     <div className="space-y-3">
       <SelectorPeriodo periodo={periodo} alCambiar={setPeriodo} />
 
-      {porEntidad.length > 1 && (
+      {/* Primero cuanto crecio la plata, que es lo que se quiere saber al
+          abrir las estadisticas; despues en que se fue. */}
+      <TarjetaPatrimonio periodo={periodo} />
+
+      {/* Lo de un contador, por mes: el cierre, cómo va contra lo normal, el
+          resultado de cada economía y lo que tienen y deben. */}
+      {periodo.tipo === 'mes' && (
+        <>
+          <BotonCierre mes={mes} />
+          <TarjetaIndicadores mes={mes} movs={transactions} />
+          {entidadActiva === null && <TarjetaResultados mes={mes} movs={todos} />}
+          <TarjetaBalance fecha={periodo.hasta} />
+        </>
+      )}
+
+      {periodo.tipo !== 'mes' && porEntidad.length > 1 && (
         <Tarjeta>
           <p className="t-nota txt-2 mb-3">Cómo viene cada economía</p>
           <div className="space-y-2.5">

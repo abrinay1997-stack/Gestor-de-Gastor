@@ -26,11 +26,14 @@ import { EtiquetaEntidad } from '../components/ui/entidad.tsx';
 import { SelectorPeriodo } from '../components/ui/periodo.tsx';
 import { cn } from '../lib/utils.ts';
 import { TarjetaHabituales } from '../components/habituales/TarjetaHabituales.tsx';
+import { LineaCambioPatrimonio } from '../components/patrimonio/CambioPatrimonio.tsx';
+import { TarjetaConsejero } from '../components/consejero/TarjetaConsejero.tsx';
 
-export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
+export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar, alVerConsejero }: {
   alVerMovimiento: (tx: Transaction) => void;
   alEditarMovimiento: (tx: Transaction) => void;
   alAgregar: () => void;
+  alVerConsejero: () => void;
 }) {
   const {
     accounts, categories, categoriasTodas, transactions: todos, budgets, members, me,
@@ -133,6 +136,9 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
            sea de un negocio, y sin decirlo este numero se leeria como si
            fuera de la economia que se esta mirando. */
         pie={nombreActiva ? 'Todas las economías juntas' : undefined}
+        /* Cuanto crecio en el periodo que se esta mirando: la otra mitad del
+           balance del mes. Ver CambioPatrimonio. */
+        extra={<LineaCambioPatrimonio periodo={periodo} />}
       />
     ),
 
@@ -213,6 +219,8 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
         </div>
       </Tarjeta>
     ) : null,
+
+    'consejero': <TarjetaConsejero alVerMovimiento={alVerMovimiento} alPreguntar={alVerConsejero} />,
 
     'pagos-habituales': (
       <TarjetaHabituales habituales={recurring} alVerMovimiento={alVerMovimiento} />
