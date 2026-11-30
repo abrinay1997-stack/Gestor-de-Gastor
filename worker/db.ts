@@ -475,6 +475,11 @@ export async function snapshot(
     listarAportes(env, householdId),
   ]);
 
+  const { results: filasAjustes } = await env.DB.prepare(
+    'SELECT * FROM account_adjustment WHERE household_id = ?1 ORDER BY created_at ASC',
+  ).bind(householdId).all<Fila>();
+  const adjustments = filasAjustes.map(aAdjustment);
+
   // Se reusa lo ya traido en vez de volver a consultarlo.
   const jars = await listarJarras(env, householdId, imputaciones, jarTransfers, jarAportes);
 
@@ -484,6 +489,6 @@ export async function snapshot(
   return {
     household: aHousehold(filaHogar),
     members, me, accounts, categories, jars, budgets, transactions, recurring,
-    imputaciones, jarTransfers, entities, jarAportes,
+    imputaciones, jarTransfers, entities, jarAportes, adjustments,
   };
 }

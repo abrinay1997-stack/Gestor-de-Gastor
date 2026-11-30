@@ -570,6 +570,13 @@ export interface Snapshot {
   jarTransfers: JarTransfer[];
   /** Lo asignado a mano desde el sin asignar. Ver JarAporte. */
   jarAportes: JarAporte[];
+  /**
+   * Las conciliaciones con el banco, de todas las cuentas. Hacen falta para
+   * saber cuanto habia en una fecha pasada: una conciliacion cambia el saldo
+   * sin ser un movimiento, y sin saber CUANDO se hizo no se puede deshacer
+   * hacia atras. Ver patrimonioEn.
+   */
+  adjustments?: Adjustment[];
 }
 
 // ---------------------------------------------------------------------------
@@ -577,6 +584,7 @@ export interface Snapshot {
 // ---------------------------------------------------------------------------
 
 export type LiveEvent =
+  | { kind: 'adjustment:add'; adjustment: Adjustment; by: string }
   | { kind: 'tx:upsert'; tx: Transaction; by: string }
   | { kind: 'tx:delete'; id: string; by: string }
   | { kind: 'account:upsert'; account: Account; by: string }

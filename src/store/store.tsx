@@ -20,7 +20,7 @@ import type { Descarte } from '../api/client.ts';
 import { live, type EstadoLive } from '../api/live.ts';
 import { calcularJarras, calcularSaldos } from '@shared/domain';
 import type {
-  Account, Budget, Category, Entity, Jar, JarAporte, JarImputacion, JarTransfer, LiveEvent,
+  Account, Adjustment, Budget, Category, Entity, Jar, JarAporte, JarImputacion, JarTransfer, LiveEvent,
   Tema,
   Member, Recurring, SeccionInicio, SeccionMovimientos, Snapshot, Transaction, TransactionInput,
 } from '@shared/types';
@@ -51,6 +51,8 @@ interface Estado {
   imputaciones: JarImputacion[];
   jarTransfers: JarTransfer[];
   jarAportes: JarAporte[];
+  /** Conciliaciones con el banco: para saber cuanto habia en una fecha pasada. */
+  adjustments: Adjustment[];
   /** Ids con una escritura en vuelo: la UI los muestra atenuados. */
   enVuelo: Set<string>;
   /**
@@ -72,7 +74,7 @@ const inicial: Estado = {
   cargando: true, autenticado: false, instalado: true, me: null, members: [],
   household: null, accounts: [], categories: [], entities: [], entidadActiva: null,
   jars: [], budgets: [],
-  transactions: [], recurring: [], imputaciones: [], jarTransfers: [], jarAportes: [],
+  transactions: [], recurring: [], imputaciones: [], jarTransfers: [], jarAportes: [], adjustments: [],
   enVuelo: new Set(), recienLlegados: new Set(), cola: [], online: [],
   estadoLive: 'desconectado', aviso: null,
 };
@@ -85,6 +87,7 @@ type Accion =
   | { t: 'tx:upsert'; tx: Transaction }
   | { t: 'recien'; id: string; dentro: boolean }
   | { t: 'tx:delete'; id: string }
+  | { t: 'adjustment:add'; adjustment: Adjustment }
   | { t: 'saldos'; accounts: Account[]; jars: Jar[] }
   | { t: 'account:upsert'; account: Account }
   | { t: 'account:delete'; id: string }
@@ -133,6 +136,7 @@ function reducer(s: Estado, a: Accion): Estado {
         transactions: ordenar(a.snap.transactions),
         imputaciones: a.snap.imputaciones, jarTransfers: a.snap.jarTransfers,
         jarAportes: a.snap.jarAportes ?? [],
+        adjustments: a.snap.adjustments ?? [],
       };
 
     case 'salir':
@@ -164,6 +168,12 @@ function reducer(s: Estado, a: Accion): Estado {
         transactions: s.transactions.filter((t) => t.id !== a.id),
         imputaciones: s.imputaciones.filter((i) => i.txId !== a.id),
       };
+
+    case 'adjustment:add':
+      // Por id: llega una vez por la respuesta y otra por el cable.
+      return s.adjustments.some((x) => x.id === a.adjustment.id)
+        ? s
+        : { ...s, adjustments: [...s.adjustments, a.adjustment] };
 
     case 'saldos':
       return { ...s, accounts: a.accounts, jars: a.jars };
@@ -510,6 +520,7 @@ export function Store({ children }: { children: ReactNode }) {
           break;
         case 'tx:delete': dispatch({ t: 'tx:delete', id: ev.id }); break;
         case 'account:upsert': dispatch({ t: 'account:upsert', account: ev.account }); break;
+        case 'adjustment:add': dispatch({ t: 'adjustment:add', adjustment: ev.adjustment }); break;
         case 'account:delete': dispatch({ t: 'account:delete', id: ev.id }); break;
         case 'category:upsert': dispatch({ t: 'category:upsert', category: ev.category }); break;
         case 'budget:upsert': dispatch({ t: 'budget:upsert', budget: ev.budget }); break;
@@ -665,6 +676,7 @@ export function Store({ children }: { children: ReactNode }) {
     ajustarSaldo: async (id, saldoMinor, nota) => {
       const r = await api.ajustarSaldo(id, saldoMinor, nota);
       dispatch({ t: 'account:upsert', account: r.account });
+      if (r.adjustment) dispatch({ t: 'adjustment:add', adjustment: r.adjustment });
     },
 
     archivarCuenta: async (id) => {

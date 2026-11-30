@@ -21,6 +21,7 @@ import { dentroDe, periodoMes, type Periodo } from '@shared/periodo';
 import { cn, moverMes } from '../lib/utils.ts';
 import { Ficha, Tarjeta, Vacio } from '../components/ui/base.tsx';
 import { SelectorPeriodo } from '../components/ui/periodo.tsx';
+import { TarjetaPatrimonio } from '../components/patrimonio/CambioPatrimonio.tsx';
 import { decimalesDe } from '@shared/money';
 
 /**
@@ -169,6 +170,10 @@ export function Analisis() {
   return (
     <div className="space-y-3">
       <SelectorPeriodo periodo={periodo} alCambiar={setPeriodo} />
+
+      {/* Primero cuanto crecio la plata, que es lo que se quiere saber al
+          abrir las estadisticas; despues en que se fue. */}
+      <TarjetaPatrimonio periodo={periodo} />
 
       {porEntidad.length > 1 && (
         <Tarjeta>

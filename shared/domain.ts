@@ -5,7 +5,7 @@
  */
 
 import {
-  type Account, type Budget, type Category, type Entity, type Jar, type JarAporte,
+  type Account, type Adjustment, type Budget, type Category, type Entity, type Jar, type JarAporte,
   type JarImputacion, type JarTransfer, type Member, type Transaction, TxType,
   esEvento,
 } from './types.ts';
@@ -66,6 +66,109 @@ export function calcularSaldos(
     }
   }
   return saldos;
+}
+
+/**
+ * Cuanto tenia cada cuenta en un momento del pasado.
+ *
+ * El saldo de hoy ya es conocido; para ir hacia atras se deshace todo lo que
+ * paso DESPUES de `fecha`: los movimientos fechados despues y las
+ * conciliaciones con el banco hechas despues. Las conciliaciones van por
+ * cuando se hicieron, no por fecha de movimiento: es el momento en que el
+ * saldo cambio.
+ */
+export function saldosEn(
+  accounts: Account[],
+  transactions: Transaction[],
+  adjustments: Adjustment[],
+  fecha: number,
+): Map<string, number> {
+  const saldos = new Map(accounts.map((a) => [a.id, a.balanceMinor]));
+  for (const t of transactions) {
+    if (t.date <= fecha) continue;
+    for (const id of [t.accountId, t.destAccountId]) {
+      if (!id || !saldos.has(id)) continue;
+      const efecto = efectoEnCuenta(t, id);
+      if (efecto !== 0) saldos.set(id, saldos.get(id)! - efecto);
+    }
+  }
+  for (const a of adjustments) {
+    if (a.createdAt <= fecha || !saldos.has(a.accountId)) continue;
+    saldos.set(a.accountId, saldos.get(a.accountId)! - a.deltaMinor);
+  }
+  return saldos;
+}
+
+/** Cuanto cambio el patrimonio en un periodo, y por que. */
+export interface CambioPatrimonio {
+  inicioMinor: number;
+  finMinor: number;
+  cambioMinor: number;
+  /** Ingresos menos gastos del periodo, en las cuentas que cuentan. */
+  flujoMinor: number;
+  /** Lo que movieron las conciliaciones con el banco. */
+  conciliacionMinor: number;
+  /** El resto: plata que fue a (o vino de) una cuenta archivada. Casi siempre 0. */
+  otrosMinor: number;
+  /** Lo mismo, por dueño de las cuentas ('compartida' para las de los dos). */
+  porDueno: { owner: string; inicioMinor: number; finMinor: number }[];
+}
+
+/**
+ * La otra pregunta del mes: no cuanto entro y salio, sino cuanto crecio la
+ * plata que tienen. «Balance del mes» son ingresos menos gastos; esto es el
+ * patrimonio al terminar menos el patrimonio al empezar. Difieren por las
+ * conciliaciones con el banco, que mueven el saldo sin ser un movimiento.
+ *
+ * Mismas cuentas que el patrimonio: las archivadas no cuentan. `hasta` no
+ * pasa de hoy: el patrimonio de un dia que no llego no existe.
+ */
+export function cambioPatrimonio(
+  accounts: Account[],
+  transactions: Transaction[],
+  adjustments: Adjustment[],
+  desde: number,
+  hasta: number,
+  ahora = Date.now(),
+): CambioPatrimonio {
+  const vivas = accounts.filter((a) => !a.archived);
+  const ids = new Set(vivas.map((a) => a.id));
+  const fin = Math.min(hasta, ahora);
+
+  const antes = saldosEn(vivas, transactions, adjustments, desde - 1);
+  const despues = saldosEn(vivas, transactions, adjustments, fin);
+  const sumar = (m: Map<string, number>) => [...m.values()].reduce((x, y) => x + y, 0);
+  const inicioMinor = sumar(antes);
+  const finMinor = sumar(despues);
+
+  let flujoMinor = 0;
+  let conciliacionMinor = 0;
+  for (const t of transactions) {
+    if (t.date < desde || t.date > fin) continue;
+    if (t.type === TxType.INGRESO && ids.has(t.accountId)) flujoMinor += t.amountMinor;
+    else if (t.type === TxType.GASTO && ids.has(t.accountId)) flujoMinor -= t.amountMinor;
+    else if (t.type === TxType.AJUSTE && ids.has(t.accountId)) conciliacionMinor += t.amountMinor;
+  }
+  for (const a of adjustments) {
+    if (a.createdAt >= desde && a.createdAt <= fin && ids.has(a.accountId)) {
+      conciliacionMinor += a.deltaMinor;
+    }
+  }
+
+  const duenos = new Map<string, { owner: string; inicioMinor: number; finMinor: number }>();
+  for (const a of vivas) {
+    const d = duenos.get(a.owner) ?? { owner: a.owner, inicioMinor: 0, finMinor: 0 };
+    d.inicioMinor += antes.get(a.id) ?? 0;
+    d.finMinor += despues.get(a.id) ?? 0;
+    duenos.set(a.owner, d);
+  }
+
+  const cambioMinor = finMinor - inicioMinor;
+  return {
+    inicioMinor, finMinor, cambioMinor, flujoMinor, conciliacionMinor,
+    otrosMinor: cambioMinor - flujoMinor - conciliacionMinor,
+    porDueno: [...duenos.values()],
+  };
 }
 
 /**
