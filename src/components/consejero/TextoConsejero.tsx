@@ -74,7 +74,8 @@ export function vencerPropuestas(texto: string): string {
   }).join(SEPARADOR);
 }
 
-function ConCodigos({ texto, alVerMovimiento }: {
+/** Los códigos [DKE96] dentro de un pedazo de texto, como botones. */
+function Codigos({ texto, alVerMovimiento }: {
   texto: string; alVerMovimiento: (tx: Transaction) => void;
 }) {
   const { transactions } = useStore();
@@ -95,6 +96,58 @@ function ConCodigos({ texto, alVerMovimiento }: {
           </button>
         );
       })}
+    </>
+  );
+}
+
+/** **negrita** dentro de una línea; lo demás pasa a los códigos. */
+function Linea({ texto, alVerMovimiento }: {
+  texto: string; alVerMovimiento: (tx: Transaction) => void;
+}) {
+  const partes = texto.split(/(\*\*[^*]+\*\*)/g);
+  return (
+    <>
+      {partes.map((p, i) => (/^\*\*[^*]+\*\*$/.test(p)
+        ? <strong key={i} className="font-semibold"><Codigos texto={p.slice(2, -2)} alVerMovimiento={alVerMovimiento} /></strong>
+        : <Codigos key={i} texto={p} alVerMovimiento={alVerMovimiento} />))}
+    </>
+  );
+}
+
+/**
+ * Un poco de formato, el que pide el consejero: negrita, listas cortas con
+ * «- » y párrafos. Antes los «**» se veían tal cual.
+ */
+function ConCodigos({ texto, alVerMovimiento }: {
+  texto: string; alVerMovimiento: (tx: Transaction) => void;
+}) {
+  const bloques: { lista: boolean; lineas: string[] }[] = [];
+  for (const l of texto.split('\n')) {
+    const item = /^\s*[-•*]\s+(.*)$/.exec(l);
+    const ultimo = bloques[bloques.length - 1];
+    if (item) {
+      if (ultimo?.lista) ultimo.lineas.push(item[1]);
+      else bloques.push({ lista: true, lineas: [item[1]] });
+    } else if (ultimo && !ultimo.lista) {
+      ultimo.lineas.push(l);
+    } else {
+      bloques.push({ lista: false, lineas: [l] });
+    }
+  }
+  return (
+    <>
+      {bloques.map((b, i) => (b.lista ? (
+        <ul key={i} className="my-1.5 space-y-1 whitespace-normal">
+          {b.lineas.map((l, j) => (
+            <li key={j} className="flex gap-2">
+              <span className="txt-3 shrink-0">•</span>
+              <span><Linea texto={l} alVerMovimiento={alVerMovimiento} /></span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <span key={i}><Linea texto={b.lineas.join('\n')} alVerMovimiento={alVerMovimiento} /></span>
+      )))}
     </>
   );
 }
@@ -322,7 +375,17 @@ export function TextoConsejero({ texto, alVerMovimiento, alResolver, alCorregir 
         // Un «buscando…» solo se ve si es lo último que llegó.
         if ('estado' in t) {
           return i === tramos.length - 1
-            ? <span key={i} className="block t-nota txt-3 italic mt-1">{t.estado}</span>
+            ? (
+              <span key={i} className="flex items-center gap-2 t-nota txt-3 mt-1" role="status">
+                <span className="inline-flex gap-0.5" aria-hidden>
+                  {[0, 1, 2].map((p) => (
+                    <span key={p} className="w-1 h-1 rounded-full bg-current animate-pulse"
+                      style={{ animationDelay: `${p * 150}ms` }} />
+                  ))}
+                </span>
+                {t.estado}
+              </span>
+            )
             : null;
         }
         return (
