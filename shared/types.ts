@@ -515,7 +515,7 @@ export interface Member {
  * reciente; el patrimonio es el estado de hoy.
  */
 export const SECCIONES_INICIO = [
-  'patrimonio', 'resumen', 'consejero', 'quien-gasto', 'presupuestos',
+  'patrimonio', 'resumen', 'quien-gasto', 'presupuestos',
   'por-categoria', 'pagos-habituales', 'ultimos',
 ] as const;
 export type SeccionInicio = (typeof SECCIONES_INICIO)[number];
@@ -539,7 +539,6 @@ export const SECCION_MOVIMIENTOS_LABEL: Record<SeccionMovimientos, string> = {
 export const SECCION_LABEL: Record<SeccionInicio, string> = {
   'resumen': 'Balance del mes',
   'patrimonio': 'Patrimonio',
-  'consejero': 'Tu consejero',
   'quien-gasto': 'Quién gastó',
   'presupuestos': 'Presupuestos',
   'por-categoria': 'En qué se fue',

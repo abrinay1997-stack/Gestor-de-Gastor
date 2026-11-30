@@ -27,13 +27,11 @@ import { SelectorPeriodo } from '../components/ui/periodo.tsx';
 import { cn } from '../lib/utils.ts';
 import { TarjetaHabituales } from '../components/habituales/TarjetaHabituales.tsx';
 import { LineaCambioPatrimonio } from '../components/patrimonio/CambioPatrimonio.tsx';
-import { TarjetaConsejero } from '../components/consejero/TarjetaConsejero.tsx';
 
-export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar, alVerConsejero }: {
+export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
   alVerMovimiento: (tx: Transaction) => void;
   alEditarMovimiento: (tx: Transaction) => void;
   alAgregar: () => void;
-  alVerConsejero: () => void;
 }) {
   const {
     accounts, categories, categoriasTodas, transactions: todos, budgets, members, me,
@@ -219,8 +217,6 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar, alVerCo
         </div>
       </Tarjeta>
     ) : null,
-
-    'consejero': <TarjetaConsejero alVerMovimiento={alVerMovimiento} alPreguntar={alVerConsejero} />,
 
     'pagos-habituales': (
       <TarjetaHabituales habituales={recurring} alVerMovimiento={alVerMovimiento} />
