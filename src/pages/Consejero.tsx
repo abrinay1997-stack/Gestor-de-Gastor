@@ -162,10 +162,23 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
     return () => window.removeEventListener('scroll', alDesplazar);
   }, []);
 
+  // Sin animacion: un desplazamiento suave por cada fragmento que llega se
+  // pisa con el siguiente y la pantalla tiembla mientras escribe.
   useEffect(() => {
     if (!pegadoAbajo.current) return;
-    finRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'auto' });
   }, [mensajes]);
+
+  /** Lo que mide el compositor, para que la conversacion termine justo encima. */
+  const compositorRef = useRef<HTMLDivElement>(null);
+  const [altoCompositor, setAltoCompositor] = useState(0);
+  useEffect(() => {
+    const el = compositorRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setAltoCompositor(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [disponible]);
 
   /** Cortar la respuesta a mitad de camino. Lo escrito hasta ahi se queda. */
   function cortar() {
@@ -330,7 +343,8 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
               className={cn('flex', m.rol === 'yo' ? 'justify-end' : 'justify-start')}
             >
               <div className={cn(
-                'max-w-[85%] rounded-2xl px-3.5 py-2.5 t-fila leading-relaxed whitespace-pre-wrap',
+                'rounded-2xl px-3.5 py-2.5 t-fila leading-relaxed whitespace-pre-wrap',
+                m.rol === 'yo' ? 'max-w-[85%]' : 'w-full',
                 m.rol === 'yo'
                   ? 'bg-marca-600 text-white'
                   : 'superficie borde border txt',
@@ -374,8 +388,8 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
           con dos mensajes, a media pantalla. El hueco del final reserva su
           lugar para que nada quede debajo. */}
       <div
-        className="fixed md:static inset-x-0 z-20 px-4 md:px-0 pt-2 pb-2 space-y-2 bg-[var(--fondo)]/95 backdrop-blur md:bg-transparent md:backdrop-blur-none"
-        style={{ bottom: 'calc(4.6rem + var(--piso))' }}
+        ref={compositorRef}
+        className="compositor fixed md:static inset-x-0 bottom-0 z-20 px-4 md:px-0 pt-2 space-y-2 bg-[var(--fondo)] md:bg-transparent"
       >
         <div className="max-w-3xl mx-auto space-y-2">
       {/* Atajos: lo más común, sin escribir. */}
@@ -464,7 +478,7 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
         decisiones grandes conviene consultarlas con alguien que responda por
         ellas.
       </p>
-      <div className="h-24 md:hidden" aria-hidden />
+      <div className="md:hidden" style={{ height: altoCompositor + 8 }} aria-hidden />
     </div>
   );
 }
