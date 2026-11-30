@@ -240,6 +240,35 @@ async function main() {
   ok('y en la memoria del contexto aparece la meta',
      sim.recibido[0].system[1].text.includes('3 meses de colch'));
 
+  console.log('\n4d. Corregir, borrar, transferir, fotos y el estado');
+  const snapT = (await pedir('/api/snapshot')).datos;
+  const codigo = snapT.transactions.find((t) => t.description.startsWith('Sebast')).code;
+  const borr = await preguntarCon([actoHerramienta({ codigo }, 'proponer_borrar_movimiento'), actoTexto('Listo.')], 'Bórralo');
+  const pb = JSON.parse(borr.texto.split('\u001e')[1] ?? 'null');
+  ok('PROPONE BORRAR, EN ROJO, CON EL ID REAL', pb?.tipo === 'borrar' && pb.peligro === true && typeof pb.txId === 'string', borr.texto.slice(0, 160));
+  ok('y no borró nada por su cuenta', (await pedir('/api/snapshot')).datos.transactions.some((t) => t.code === codigo));
+
+  const edi = await preguntarCon([actoHerramienta({ codigo, monto_minor: 50000 }, 'proponer_editar_movimiento'), actoTexto('Listo.')], 'Era 500');
+  const pe = JSON.parse(edi.texto.split('\u001e')[1] ?? 'null');
+  ok('propone corregir solo lo que cambia', pe?.tipo === 'editar' && pe.cambios.amountMinor === 50000 && Object.keys(pe.cambios).length === 1, JSON.stringify(pe));
+
+  const ahorro = (await pedir('/api/accounts', { method: 'POST', body: JSON.stringify({
+    name: 'Ahorro', category: 4, currency: 'USD', initialBalanceMinor: 0 }) })).datos.account;
+  const tr = await preguntarCon([actoHerramienta({ tipo: 'transferencia', monto_minor: 1000, descripcion: 'Guardar',
+    cuenta: 'BG principal', cuenta_destino: 'Ahorro' }, 'proponer_movimiento'), actoTexto('Listo.')], 'Pasa 10 al ahorro');
+  const pt = JSON.parse(tr.texto.split('\u001e')[1] ?? 'null');
+  ok('propone transferencias entre cuentas', pt?.datos?.type === 4 && pt.datos.destAccountId === ahorro.id, JSON.stringify(pt));
+
+  ok('mientras busca, avisa qué está haciendo', (await preguntarCon([actoHerramienta({ texto: 'x' }), actoTexto('Nada.')], '¿?')).texto.includes('\u001fBuscando'));
+
+  const mFoto = claudeDeMentira([actoTexto('Es una factura de $12.')]);
+  await new Promise((r) => mFoto.servidor.listen(8861, r));
+  await fetch(`${BASE}/api/consejo`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify({ mensajes: [{ rol: 'yo', texto: 'Esta factura', imagen: { tipo: 'image/jpeg', datos: '/9j/4AAQSkZJRg==' } }] }) }).then((r) => r.text());
+  mFoto.servidor.close();
+  const bloque = mFoto.recibido[0]?.messages?.[0]?.content?.[0];
+  ok('LA FOTO DE LA FACTURA LLEGA A CLAUDE COMO IMAGEN', bloque?.type === 'image' && bloque.source?.media_type === 'image/jpeg', JSON.stringify(bloque).slice(0, 100));
+
   console.log('\n4c. Lo que escribe solo, conversaciones y avisos');
   const mSem = claudeDeMentira([{ textoPlano: 'Esta semana: cuiden los regalos.' }]);
   await new Promise((r) => mSem.servidor.listen(8861, r));
@@ -261,6 +290,9 @@ async function main() {
   ok('el aviso descartado queda guardado para los dos', snapA.datos.avisosDescartados?.includes('prueba:1'));
 
   console.log('\n5. Entradas inválidas');
+  const fotoMala = await pedir('/api/consejo', { method: 'POST', body: JSON.stringify({
+    mensajes: [{ rol: 'yo', texto: 'x', imagen: { tipo: 'image/gif', datos: 'AAAA' } }] }) });
+  ok('rechaza una foto de un tipo que no es', fotoMala.status === 400, fotoMala.status);
   const vacio = await pedir('/api/consejo', { method: 'POST', body: JSON.stringify({ mensajes: [] }) });
   ok('rechaza sin pregunta', vacio.status === 400, vacio.status);
   const larga = await pedir('/api/consejo', { method: 'POST', body: JSON.stringify({

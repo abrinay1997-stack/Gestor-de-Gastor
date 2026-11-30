@@ -22,7 +22,7 @@ import { dentroDe, periodoMes, type Periodo } from '@shared/periodo';
 import { cn, moverMes } from '../lib/utils.ts';
 import { Ficha, Tarjeta, Vacio } from '../components/ui/base.tsx';
 import { SelectorPeriodo } from '../components/ui/periodo.tsx';
-import { TarjetaPatrimonio } from '../components/patrimonio/CambioPatrimonio.tsx';
+import { GraficoPatrimonio, TarjetaPatrimonio } from '../components/patrimonio/CambioPatrimonio.tsx';
 import { TarjetaConsejero } from '../components/consejero/TarjetaConsejero.tsx';
 import {
   BotonCierre, TarjetaBalance, TarjetaIndicadores, TarjetaResultados,
@@ -59,6 +59,7 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
   const decimales = decimalesDe(moneda);
 
   const [periodo, setPeriodo] = useState<Periodo>(() => periodoMes(Date.now()));
+  const [pestana, setPestana] = useState<Pestana>('mes');
 
   // Los dos graficos de abajo son mes a mes por definicion: no siguen al rango,
   // siguen al mes donde termina. Cortar una barra mensual por la mitad de un
@@ -179,54 +180,15 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
     <div className="space-y-3">
       <SelectorPeriodo periodo={periodo} alCambiar={setPeriodo} />
 
-      {/* Primero cuanto crecio la plata, que es lo que se quiere saber al
-          abrir las estadisticas; despues en que se fue. */}
-      <TarjetaPatrimonio periodo={periodo} />
+      {/* Tres pestañas de carpeta: antes era una sola columna de doce
+          tarjetas. Al final, siempre, el cierre y el consejero. */}
+      <PestanasEstadisticas activa={pestana} alCambiar={setPestana}
+        etiquetaMes={periodo.tipo === 'mes' ? 'El mes' : 'El período'} />
 
-      {/* Lo de un contador, por mes: el cierre, cómo va contra lo normal, el
-          resultado de cada economía y lo que tienen y deben. */}
-      {periodo.tipo === 'mes' && (
+      {pestana === 'mes' && (
         <>
-          <BotonCierre mes={mes} />
-          <TarjetaIndicadores mes={mes} movs={transactions} />
-          {entidadActiva === null && <TarjetaResultados mes={mes} movs={todos} />}
-          <TarjetaBalance fecha={periodo.hasta} />
-        </>
-      )}
-
-      {periodo.tipo !== 'mes' && porEntidad.length > 1 && (
-        <Tarjeta>
-          <p className="t-nota txt-2 mb-3">Cómo viene cada economía</p>
-          <div className="space-y-2.5">
-            {porEntidad.map((r) => (
-              <div key={r.entityId ?? 'sin'} className="flex items-center gap-3">
-                <Ficha
-                  color={r.entidad?.color ?? '#64748b'}
-                  icono={r.entidad?.icon ?? 'circle-help'}
-                  size={36}
-                />
-                <div className="flex-1 min-w-0">
-                  <p className="t-fila font-medium txt truncate">
-                    {r.entidad?.name ?? 'Sin economía'}
-                  </p>
-                  <p className="t-nota txt-3 tabular">
-                    {formatMonto(r.ingresoMinor, moneda, { compacto: true })} entró ·{' '}
-                    {formatMonto(r.gastoMinor, moneda, { compacto: true })} salió
-                  </p>
-                </div>
-                <p className={cn(
-                  't-fila font-semibold tabular shrink-0',
-                  r.resultadoMinor < 0 ? 'text-red-500' : 'text-marca-600 dark:text-marca-500',
-                )}>
-                  {r.resultadoMinor > 0 ? '+' : ''}{formatMonto(r.resultadoMinor, moneda)}
-                </p>
-              </div>
-            ))}
-          </div>
-        </Tarjeta>
-      )}
-
-      {!hayDatos ? (
+          <TarjetaPatrimonio periodo={periodo} />
+          {!hayDatos ? (
         <Tarjeta>
           <Vacio
             icono="chart-pie"
@@ -234,8 +196,8 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
             texto="Cuando registren movimientos vas a ver acá en qué se va la plata y cómo evoluciona mes a mes."
           />
         </Tarjeta>
-      ) : (
-        <>
+          ) : (
+            <>
           <div className="grid grid-cols-2 gap-3">
             <Tarjeta className="p-4">
               <p className="t-nota txt-2 mb-1">Entró</p>
@@ -252,7 +214,7 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
               </p>
             </Tarjeta>
           </div>
-
+              {periodo.tipo === 'mes' && <TarjetaIndicadores mes={mes} movs={transactions} />}
           {torta.length > 0 && (
             <Tarjeta>
               <h2 className="t-seccion font-semibold txt mb-3.5">Gastos por categoría</h2>
@@ -297,7 +259,88 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
               </div>
             </Tarjeta>
           )}
+            </>
+          )}
+        </>
+      )}
 
+      {pestana === 'economias' && (
+        <>
+          {periodo.tipo === 'mes' && entidadActiva === null && <TarjetaResultados mes={mes} movs={todos} />}
+      {periodo.tipo !== 'mes' && porEntidad.length > 1 && (
+        <Tarjeta>
+          <p className="t-nota txt-2 mb-3">Cómo viene cada economía</p>
+          <div className="space-y-2.5">
+            {porEntidad.map((r) => (
+              <div key={r.entityId ?? 'sin'} className="flex items-center gap-3">
+                <Ficha
+                  color={r.entidad?.color ?? '#64748b'}
+                  icono={r.entidad?.icon ?? 'circle-help'}
+                  size={36}
+                />
+                <div className="flex-1 min-w-0">
+                  <p className="t-fila font-medium txt truncate">
+                    {r.entidad?.name ?? 'Sin economía'}
+                  </p>
+                  <p className="t-nota txt-3 tabular">
+                    {formatMonto(r.ingresoMinor, moneda, { compacto: true })} entró ·{' '}
+                    {formatMonto(r.gastoMinor, moneda, { compacto: true })} salió
+                  </p>
+                </div>
+                <p className={cn(
+                  't-fila font-semibold tabular shrink-0',
+                  r.resultadoMinor < 0 ? 'text-red-500' : 'text-marca-600 dark:text-marca-500',
+                )}>
+                  {r.resultadoMinor > 0 ? '+' : ''}{formatMonto(r.resultadoMinor, moneda)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </Tarjeta>
+      )}
+          {hayDatos && (
+            <>
+          {members.length > 1 && (
+            <Tarjeta>
+              <h2 className="t-seccion font-semibold txt mb-3.5">Comparativa</h2>
+              <div className="space-y-3">
+                {personas.map(({ member, resumen: r }) => (
+                  <div key={member.id} className="flex items-center justify-between t-fila">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: member.color }} />
+                      <span className="txt truncate">{member.displayName}</span>
+                    </div>
+                    <div className="flex gap-4 shrink-0 tabular">
+                      <span className="text-marca-600 dark:text-marca-500">
+                        +{formatMonto(r.ingresoMinor, moneda, { compacto: true })}
+                      </span>
+                      <span className="txt-2">
+                        -{formatMonto(r.gastoMinor, moneda, { compacto: true })}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Tarjeta>
+          )}
+            </>
+          )}
+          {!hayDatos && entidadActiva !== null && (
+        <Tarjeta>
+          <Vacio
+            icono="chart-pie"
+            titulo="Sin datos en este período"
+            texto="Cuando registren movimientos vas a ver acá en qué se va la plata y cómo evoluciona mes a mes."
+          />
+        </Tarjeta>
+          )}
+        </>
+      )}
+
+      {pestana === 'patrimonio' && (
+        <>
+          <TarjetaBalance fecha={periodo.hasta} />
+          <GraficoPatrimonio />
           {/* Balance mensual: barras que cruzan el cero, verde arriba y rojo
               abajo, con la linea del acumulado encima. */}
           {mesesConDatos > 1 && (
@@ -378,7 +421,6 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
               </div>
             </Tarjeta>
           )}
-
           <Tarjeta>
             <h2 className="t-seccion font-semibold txt mb-3.5">Últimos 6 meses</h2>
             <div className="h-52">
@@ -414,36 +456,45 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
               </ResponsiveContainer>
             </div>
           </Tarjeta>
-
-          {members.length > 1 && (
-            <Tarjeta>
-              <h2 className="t-seccion font-semibold txt mb-3.5">Comparativa</h2>
-              <div className="space-y-3">
-                {personas.map(({ member, resumen: r }) => (
-                  <div key={member.id} className="flex items-center justify-between t-fila">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: member.color }} />
-                      <span className="txt truncate">{member.displayName}</span>
-                    </div>
-                    <div className="flex gap-4 shrink-0 tabular">
-                      <span className="text-marca-600 dark:text-marca-500">
-                        +{formatMonto(r.ingresoMinor, moneda, { compacto: true })}
-                      </span>
-                      <span className="txt-2">
-                        -{formatMonto(r.gastoMinor, moneda, { compacto: true })}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Tarjeta>
-          )}
         </>
       )}
+
+      {periodo.tipo === 'mes' && <BotonCierre mes={mes} />}
 
       {/* El consejero va al final: primero los números, después lo que dice
           de ellos. En el Inicio no: ese es el tablero de cada uno. */}
       <TarjetaConsejero alVerMovimiento={alVerMovimiento} alPreguntar={alVerConsejero} />
+    </div>
+  );
+}
+
+type Pestana = 'mes' | 'economias' | 'patrimonio';
+
+/** Las pestañas de carpeta, mitad y mitad como las de los pagos habituales. */
+function PestanasEstadisticas({ activa, alCambiar, etiquetaMes }: {
+  activa: Pestana; alCambiar: (p: Pestana) => void; etiquetaMes: string;
+}) {
+  const pestanas: [Pestana, string][] = [['mes', etiquetaMes], ['economias', 'Economías'], ['patrimonio', 'Patrimonio']];
+  return (
+    <div role="tablist" className="flex items-end gap-1 border-b borde">
+      {pestanas.map(([id, etiqueta]) => {
+        const on = activa === id;
+        return (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={on}
+            onClick={() => alCambiar(id)}
+            className={cn(
+              'flex-1 rounded-t-2xl border t-fila transition-colors -mb-px',
+              on ? 'min-h-12 superficie borde border-b-transparent font-semibold txt'
+                : 'min-h-11 superficie-2 borde font-medium txt-3',
+            )}
+          >
+            {etiqueta}
+          </button>
+        );
+      })}
     </div>
   );
 }

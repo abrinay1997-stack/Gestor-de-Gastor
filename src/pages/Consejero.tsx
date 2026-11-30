@@ -17,13 +17,50 @@ import { useStore } from '../store/store.tsx';
 import { api } from '../api/client.ts';
 import type { Transaction } from '@shared/types';
 import { Hoja, Icono, Tarjeta, Vacio } from '../components/ui/base.tsx';
-import { TextoConsejero, marcarPropuesta, vencerPropuestas } from '../components/consejero/TextoConsejero.tsx';
+import {
+  TextoConsejero, cambiarPropuesta, marcarPropuesta, vencerPropuestas,
+} from '../components/consejero/TextoConsejero.tsx';
 import { cn } from '../lib/utils.ts';
 
 interface Mensaje {
   rol: 'yo' | 'claude';
   texto: string;
+  /** La foto de una factura, solo en la pregunta que la lleva. No se guarda. */
+  imagen?: { tipo: 'image/jpeg'; datos: string };
 }
+
+/**
+ * Achica una foto a 1600px de lado y la pasa a JPEG: una foto del teléfono
+ * pesa 5 MB y para leer una factura alcanza con una décima parte.
+ */
+async function achicarFoto(archivo: File): Promise<{ tipo: 'image/jpeg'; datos: string }> {
+  const url = URL.createObjectURL(archivo);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, mal) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => mal(new Error('No se pudo abrir la foto'));
+      i.src = url;
+    });
+    const escala = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const lienzo = document.createElement('canvas');
+    lienzo.width = Math.round(img.width * escala);
+    lienzo.height = Math.round(img.height * escala);
+    lienzo.getContext('2d')!.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+    const datos = lienzo.toDataURL('image/jpeg', 0.82).split(',')[1];
+    return { tipo: 'image/jpeg', datos };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Lo que se toca para empezar sin escribir. */
+const ATAJOS = [
+  { etiqueta: 'Anotar gasto', texto: 'Quiero anotar un gasto: ' },
+  { etiqueta: '¿Cómo vamos?', texto: '¿Cómo venimos este mes?' },
+  { etiqueta: '¿Podemos gastar…?', texto: '¿Podemos gastar $' },
+  { etiqueta: 'Revisar errores', texto: '¿Hay algo raro o repetido en los números? Si hay, propón cómo arreglarlo.' },
+];
 
 /** Preguntas para arrancar. Son las que se hacen mirando esta pantalla. */
 const SUGERENCIAS = [
@@ -43,7 +80,26 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
   /** Guarda la conversación. Si falla no se interrumpe nada: solo no queda guardada. */
   const guardar = (lista: Mensaje[]) => {
     if (lista.some((m) => m.rol === 'claude' && m.texto.trim())) {
-      void api.guardarConversacion(idRef.current, lista).catch(() => {});
+      // La foto no se guarda: pesa, y ya quedó leída en la respuesta.
+      const sinFotos = lista.map((m) => ({
+        rol: m.rol, texto: m.imagen ? `📷 ${m.texto}`.trim() : m.texto,
+      }));
+      void api.guardarConversacion(idRef.current, sinFotos).catch(() => {});
+    }
+  };
+
+  /** Corrigieron los datos de una propuesta antes de decir que sí. */
+  const corregir = (i: number, indice: number, p: Parameters<typeof cambiarPropuesta>[2]) => {
+    setMensajes((prev) => prev.map((m, j) => (j === i ? { ...m, texto: cambiarPropuesta(m.texto, indice, p) } : m)));
+  };
+
+  const [foto, setFoto] = useState<{ tipo: 'image/jpeg'; datos: string } | null>(null);
+  const elegirFoto = async (archivo: File | undefined) => {
+    if (!archivo) return;
+    try {
+      setFoto(await achicarFoto(archivo));
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : 'No se pudo abrir la foto');
     }
   };
 
@@ -117,12 +173,14 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
   }
 
   async function enviar(texto: string) {
-    const limpio = texto.trim();
+    const limpio = texto.trim() || (foto ? 'Te mando la foto de una factura: regístrala.' : '');
     if (!limpio || pensando) return;
+    const imagen = foto ?? undefined;
+    setFoto(null);
 
     // La pregunta y el hueco de la respuesta entran juntos: el hueco se va
     // llenando con lo que llega, asi se lee mientras se escribe.
-    const conMiPregunta: Mensaje[] = [...mensajes, { rol: 'yo', texto: limpio }];
+    const conMiPregunta: Mensaje[] = [...mensajes, { rol: 'yo', texto: limpio, imagen }];
     setMensajes([...conMiPregunta, { rol: 'claude', texto: '' }]);
     setPregunta('');
     setPensando(true);
@@ -138,7 +196,11 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mensajes: conMiPregunta, offset: new Date().getTimezoneOffset() }),
+        // Solo la pregunta de ahora lleva su foto; las de antes ya se leyeron.
+        body: JSON.stringify({
+          mensajes: conMiPregunta.map((m, j) => (j === conMiPregunta.length - 1 ? m : { rol: m.rol, texto: m.texto })),
+          offset: new Date().getTimezoneOffset(),
+        }),
         signal: control.signal,
       });
 
@@ -274,8 +336,17 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
                   : 'superficie borde border txt',
               )}>
                 {m.texto ? (m.rol === 'claude'
-                  ? <TextoConsejero texto={m.texto} alVerMovimiento={alVerMovimiento} alResolver={(ix, e) => resolver(i, ix, e)} />
-                  : m.texto) : (
+                  ? <TextoConsejero texto={m.texto} alVerMovimiento={alVerMovimiento}
+                      alResolver={(ix, e) => resolver(i, ix, e)} alCorregir={(ix, p) => corregir(i, ix, p)} />
+                  : (
+                    <>
+                      {m.imagen && (
+                        <img src={`data:${m.imagen.tipo};base64,${m.imagen.datos}`} alt="Foto enviada"
+                          className="rounded-xl mb-2 max-h-48 w-auto" />
+                      )}
+                      {m.texto}
+                    </>
+                  )) : (
                   <span className="inline-flex gap-1 py-1" aria-label="Pensando">
                     {[0, 1, 2].map((p) => (
                       <span
@@ -298,7 +369,43 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
           escribiendo la siguiente pregunta mientras se lee la anterior, que es
           lo que uno hace. Mandarla sigue estando bloqueado —`enviar` corta si
           `pensando`— así que no se pisan dos respuestas. */}
+      {/* Atajos: lo más común, sin escribir. */}
+      {!pensando && (
+        <div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1 [scrollbar-width:none]">
+          {ATAJOS.map((a) => (
+            <button
+              key={a.etiqueta}
+              onClick={() => setPregunta(a.texto)}
+              className="shrink-0 min-h-9 px-3 rounded-full superficie borde border t-nota font-medium txt-2"
+            >
+              {a.etiqueta}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {foto && (
+        <div className="flex items-center gap-3 superficie borde border rounded-2xl p-2">
+          <img src={`data:${foto.tipo};base64,${foto.datos}`} alt="Factura" className="h-14 w-14 object-cover rounded-xl" />
+          <span className="flex-1 t-nota txt-2">Foto lista para mandar</span>
+          <button onClick={() => setFoto(null)} aria-label="Quitar la foto" className="w-11 h-11 flex items-center justify-center txt-3">
+            <Icono nombre="x" size={16} />
+          </button>
+        </div>
+      )}
+
       <div className="flex gap-2 items-end sticky bottom-2">
+        {/* La factura: abre la cámara en el teléfono, o elegir una foto. */}
+        <label
+          aria-label="Mandar la foto de una factura"
+          className="w-12 h-12 shrink-0 rounded-full superficie borde border flex items-center justify-center txt-2 active:scale-[0.92]"
+        >
+          <Icono nombre="camera" size={19} />
+          <input
+            type="file" accept="image/*" capture="environment" className="hidden"
+            onChange={(e) => { void elegirFoto(e.target.files?.[0]); e.target.value = ''; }}
+          />
+        </label>
         <input
           value={pregunta}
           onChange={(e) => setPregunta(e.target.value)}
@@ -317,7 +424,7 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
             haciendo lo único que hace falta en ese momento. */}
         <button
           onClick={() => (pensando ? cortar() : void enviar(pregunta))}
-          disabled={!pensando && pregunta.trim() === ''}
+          disabled={!pensando && pregunta.trim() === '' && !foto}
           aria-label={pensando ? 'Detener la respuesta' : 'Preguntar'}
           className={cn(
             'w-12 h-12 shrink-0 rounded-full flex items-center justify-center',

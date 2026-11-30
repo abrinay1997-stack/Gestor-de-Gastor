@@ -30,7 +30,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import type { Sesion } from '../auth.ts';
-import { listarCategorias, listarEntidades, listarMovimientos, snapshot } from '../db.ts';
+import { snapshot } from '../db.ts';
 import type { Env } from '../env.ts';
 import { cuerpo, difundir, error, json } from '../http.ts';
 import { proximos30Dias, resumenDelHogar } from './resumen.ts';
@@ -39,12 +39,25 @@ import {
 } from '../../shared/domain.ts';
 import { indicadoresDelMes } from '../../shared/contable.ts';
 import { formatMonto } from '../../shared/money.ts';
-import { TxType } from '../../shared/types.ts';
+import { TxType, type Transaction } from '../../shared/types.ts';
+import { ESTADO, SEPARADOR, soloTexto, type Propuesta } from '../../shared/propuestas.ts';
+import { reglaDe, primeraFecha, type Frecuencia } from '../../shared/recurrencia.ts';
 
 const MODELO = 'claude-opus-5-5';
 
 /** Cuantas veces puede pedir detalle antes de tener que responder. */
 const MAX_VUELTAS = 4;
+
+/**
+ * Preguntas por dia para todo el hogar. Generoso para dos personas, y un
+ * techo para que un error (o un telefono olvidado repitiendo) no sea una
+ * factura sorpresa.
+ */
+const MAX_PREGUNTAS_POR_DIA = 80;
+
+/** Una foto de factura, ya achicada por el telefono. ~4 MB en base64 como mucho. */
+const MAX_IMAGEN = 4_000_000;
+const TIPOS_IMAGEN = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
 /** Turnos que se aceptan en una conversacion. Ver el limite mas abajo. */
 const MAX_MENSAJES = 40;
@@ -252,16 +265,28 @@ CITAR Y DEMOSTRAR
   simular_gasto: te da con cuanto terminan el mes y para cuantos meses
   alcanza la plata, con y sin ese gasto. Responde con esos numeros.
 
-PROPONER ACCIONES
+HACER COSAS
 
-- Tu no cambias nada por tu cuenta. Pero si algo se arregla con una accion
-  concreta, puedes PROPONERLA con una herramienta, y la app les muestra un
-  boton para que ellos digan si o no:
-  proponer_movimiento (registrar un gasto o un ingreso que te cuenten),
-  proponer_confirmar_banco (marcar un pago habitual como visto en el banco),
-  proponer_traspaso (pasar plata de una jarra a otra).
-- Propon solo cuando te lo pidan o cuando sea claramente lo que hace falta.
-  Despues de proponer, NO digas que ya se hizo: di que les dejaste el boton.
+- Tu no cambias nada por tu cuenta: PROPONES, y la app les muestra una
+  tarjeta con un boton. Solo se hace si alguno toca «Si». Puedes proponer:
+  registrar un gasto, un ingreso o una transferencia entre cuentas
+  (proponer_movimiento), pasar plata entre jarras (proponer_traspaso), crear
+  un pago habitual (proponer_pago_habitual), registrar ya un pago habitual
+  (proponer_marcar_pagado), marcar un pago como visto en el banco
+  (proponer_confirmar_banco), corregir un movimiento
+  (proponer_editar_movimiento), borrarlo (proponer_borrar_movimiento), poner
+  el saldo real del banco en una cuenta (proponer_corregir_saldo) y
+  desmarcar un pago habitual que no se hizo (proponer_desmarcar_pago).
+- Para editar o borrar necesitas el codigo: si no lo tienes, buscalo
+  primero con buscar_movimientos y muestraselo.
+- Propone cuando te lo pidan o cuando sea claramente lo que hace falta (un
+  duplicado, una fecha mal puesta). Puedes proponer varias cosas a la vez.
+- Despues de proponer, NO digas que ya se hizo: di que les dejaste el boton.
+  Ellos pueden corregir los datos de la tarjeta antes de decir que si.
+- Si te mandan la FOTO de una factura o un recibo: lee el comercio, el total,
+  la fecha y lo que se compro, elige la categoria que corresponde y propon el
+  movimiento. Si algo no se lee o falta la cuenta, pregunta en una linea en
+  vez de adivinar.
 
 HONESTIDAD
 
@@ -277,126 +302,104 @@ diversificacion, no poner plata que se va a necesitar pronto—, no recomiendas
 productos ni activos concretos, y no predices mercados. Si te piden eso, dilo
 en una linea y ofrece el marco para decidirlo.`;
 
+/** Atajo para declarar una herramienta. */
+const herramienta = (
+  name: string, description: string,
+  properties: Record<string, unknown>, required: string[] = [],
+): Anthropic.Tool => ({
+  name, description,
+  input_schema: { type: 'object', properties, required, additionalProperties: false },
+});
+
+const MONTO = { type: 'integer', description: 'Monto en centavos, positivo.' };
+const CUENTA = { type: 'string', description: 'Nombre de la cuenta, tal como figura.' };
+const DUENIO = { type: 'string', description: 'De quién es la cuenta, si hay dos con el mismo nombre.' };
+const CODIGO = { type: 'string', description: 'El código de cinco caracteres del movimiento.' };
+const FECHA = { type: 'string', description: 'YYYY-MM-DD.' };
+
 const HERRAMIENTAS: Anthropic.Tool[] = [
-  {
-    name: 'buscar_movimientos',
-    description:
-      'Los movimientos uno por uno, con su codigo, para cuando los totales del contexto '
-      + 'no alcanzan: "¿en qué se fue la comida este mes?", "¿qué cobró PanaClaw en agosto?". '
-      + 'Devuelve como máximo 60, del más nuevo al más viejo.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        economia: { type: 'string', description: 'Nombre de la economía, tal como figura en el contexto.' },
-        categoria: { type: 'string', description: 'Nombre exacto de la categoría.' },
-        texto: { type: 'string', description: 'Parte de la descripción, sin distinguir mayúsculas.' },
-        desde: { type: 'string', description: 'Mes inicial YYYY-MM, inclusive.' },
-        hasta: { type: 'string', description: 'Mes final YYYY-MM, inclusive.' },
-        tipo: { type: 'string', enum: ['ingreso', 'gasto', 'transferencia'], description: 'Para quedarse con uno solo.' },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: 'simular_gasto',
-    description:
-      'Con cuánto terminarían el mes y para cuántos meses alcanzaría la plata, con y sin un '
-      + 'gasto (o ingreso) que todavía no pasó. Cuenta los pagos habituales que faltan este mes.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        monto_minor: { type: 'integer', description: 'Monto en centavos, positivo.' },
-        tipo: { type: 'string', enum: ['gasto', 'ingreso'] },
-      },
-      required: ['monto_minor'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: 'recordar',
-    description: 'Guarda un acuerdo entre los dos o una meta, para tenerlo presente en adelante.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        tipo: { type: 'string', enum: ['acuerdo', 'meta'] },
-        texto: { type: 'string', description: 'Una frase clara, con montos si los hay.' },
-      },
-      required: ['tipo', 'texto'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: 'olvidar',
-    description: 'Borra un acuerdo o una meta de la memoria, por su id.',
-    input_schema: {
-      type: 'object',
-      properties: { id: { type: 'string' } },
-      required: ['id'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: 'proponer_movimiento',
-    description:
-      'Deja en la pantalla un botón para registrar un gasto o un ingreso. No lo registra: '
-      + 'lo registran ellos si tocan «Sí».',
-    input_schema: {
-      type: 'object',
-      properties: {
-        tipo: { type: 'string', enum: ['gasto', 'ingreso'] },
-        monto_minor: { type: 'integer', description: 'Monto en centavos, positivo.' },
-        descripcion: { type: 'string' },
-        cuenta: { type: 'string', description: 'Nombre de la cuenta.' },
-        duenio: { type: 'string', description: 'De quién es la cuenta, si hay dos con el mismo nombre.' },
-        categoria: { type: 'string', description: 'Nombre de la categoría, si se sabe.' },
-        fecha: { type: 'string', description: 'YYYY-MM-DD. Sin esto, hoy.' },
-      },
-      required: ['tipo', 'monto_minor', 'descripcion', 'cuenta'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: 'proponer_confirmar_banco',
-    description: 'Deja un botón para marcar como visto en el banco un pago ya registrado, por su código.',
-    input_schema: {
-      type: 'object',
-      properties: { codigo: { type: 'string' } },
-      required: ['codigo'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: 'proponer_traspaso',
-    description: 'Deja un botón para pasar plata de una jarra a otra.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        desde_jarra: { type: 'string' },
-        hacia_jarra: { type: 'string' },
-        monto_minor: { type: 'integer', description: 'Monto en centavos, positivo.' },
-      },
-      required: ['desde_jarra', 'hacia_jarra', 'monto_minor'],
-      additionalProperties: false,
-    },
-  },
+  // --- VER: se ejecutan solas ---
+  herramienta('buscar_movimientos',
+    'Los movimientos uno por uno, con su código. Filtra por economía, categoría, texto, '
+    + 'tipo, meses, montos, cuenta o persona. Devuelve como máximo 60, del más nuevo al más viejo.', {
+      economia: { type: 'string' }, categoria: { type: 'string' },
+      texto: { type: 'string', description: 'Parte de la descripción.' },
+      desde: { type: 'string', description: 'Mes inicial YYYY-MM.' },
+      hasta: { type: 'string', description: 'Mes final YYYY-MM.' },
+      tipo: { type: 'string', enum: ['ingreso', 'gasto', 'transferencia'] },
+      monto_min: MONTO, monto_max: MONTO,
+      cuenta: CUENTA, persona: { type: 'string', description: 'Quién lo hizo.' },
+    }),
+  herramienta('ver_movimiento', 'Todo sobre un movimiento, por su código.', { codigo: CODIGO }, ['codigo']),
+  herramienta('simular_gasto',
+    'Con cuánto terminarían el mes y para cuántos meses alcanzaría la plata, con y sin un '
+    + 'gasto (o ingreso) que todavía no pasó. Cuenta los pagos habituales que faltan.', {
+      monto_minor: MONTO, tipo: { type: 'string', enum: ['gasto', 'ingreso'] },
+    }, ['monto_minor']),
+  herramienta('recordar', 'Guarda un acuerdo entre los dos o una meta.', {
+    tipo: { type: 'string', enum: ['acuerdo', 'meta'] },
+    texto: { type: 'string', description: 'Una frase clara, con montos si los hay.' },
+  }, ['tipo', 'texto']),
+  herramienta('olvidar', 'Borra un acuerdo o una meta de la memoria, por su id.', { id: { type: 'string' } }, ['id']),
+
+  // --- CREAR: dejan un botón; se hacen solo si tocan «Sí» ---
+  herramienta('proponer_movimiento',
+    'Botón para registrar un gasto, un ingreso o una transferencia entre cuentas propias. '
+    + 'Sirve también para lo que leas en la foto de una factura o recibo.', {
+      tipo: { type: 'string', enum: ['gasto', 'ingreso', 'transferencia'] },
+      monto_minor: MONTO, descripcion: { type: 'string' },
+      cuenta: CUENTA, duenio: DUENIO,
+      cuenta_destino: { type: 'string', description: 'Solo en una transferencia.' },
+      duenio_destino: { type: 'string' },
+      categoria: { type: 'string', description: 'Nombre de la categoría, si se sabe.' },
+      fecha: FECHA,
+    }, ['tipo', 'monto_minor', 'descripcion', 'cuenta']),
+  herramienta('proponer_traspaso', 'Botón para pasar plata de una jarra a otra.', {
+    desde_jarra: { type: 'string' }, hacia_jarra: { type: 'string' }, monto_minor: MONTO,
+  }, ['desde_jarra', 'hacia_jarra', 'monto_minor']),
+  herramienta('proponer_pago_habitual', 'Botón para crear un pago habitual nuevo.', {
+    nombre: { type: 'string' }, tipo: { type: 'string', enum: ['gasto', 'ingreso'] },
+    monto_minor: MONTO, cuenta: CUENTA, duenio: DUENIO, categoria: { type: 'string' },
+    frecuencia: { type: 'string', enum: ['semanal', 'quincenal', 'mensual', 'trimestral', 'semestral', 'anual'] },
+    dia_del_mes: { type: 'integer', description: '1 a 31. No en la semanal.' },
+    dia_del_mes_2: { type: 'integer', description: 'El segundo día, solo en la quincenal.' },
+    dia_de_semana: { type: 'integer', description: '0 domingo a 6 sábado, solo en la semanal.' },
+    mes_del_anio: { type: 'integer', description: '1 a 12: en la anual el mes, en trimestral y semestral el ancla.' },
+  }, ['nombre', 'tipo', 'monto_minor', 'cuenta', 'frecuencia']),
+  herramienta('proponer_marcar_pagado',
+    'Botón para registrar ya un pago habitual (el pendiente si lo hay, si no el próximo, por adelantado).', {
+      pago_habitual: { type: 'string', description: 'Nombre del pago habitual.' },
+    }, ['pago_habitual']),
+  herramienta('proponer_confirmar_banco', 'Botón para marcar un pago ya registrado como visto en el banco.',
+    { codigo: CODIGO }, ['codigo']),
+
+  // --- CAMBIAR O BORRAR: botón en rojo, con el detalle de qué cambia ---
+  herramienta('proponer_editar_movimiento',
+    'Botón para corregir un movimiento existente. Pasa solo lo que cambia.', {
+      codigo: CODIGO, monto_minor: MONTO, descripcion: { type: 'string' }, fecha: FECHA,
+      categoria: { type: 'string' }, cuenta: CUENTA, duenio: DUENIO,
+    }, ['codigo']),
+  herramienta('proponer_borrar_movimiento', 'Botón para borrar un movimiento (por ejemplo, un duplicado).',
+    { codigo: CODIGO }, ['codigo']),
+  herramienta('proponer_corregir_saldo',
+    'Botón para poner el saldo real del banco en una cuenta. Queda como diferencia con el banco.', {
+      cuenta: CUENTA, duenio: DUENIO, saldo_real_minor: { type: 'integer', description: 'Saldo real en centavos (puede ser negativo).' },
+    }, ['cuenta', 'saldo_real_minor']),
+  herramienta('proponer_desmarcar_pago',
+    'Botón para desmarcar el último pago de un pago habitual que no se hizo de verdad: vuelve a '
+    + 'Próximos como pendiente y la plata vuelve a la cuenta.', {
+      pago_habitual: { type: 'string' },
+    }, ['pago_habitual']),
 ];
 
-/**
- * Separador de las propuestas dentro del texto que va al teléfono.
- *
- * La respuesta viaja como texto plano. Una propuesta viaja en el mismo río,
- * entre dos separadores de registro (U+001E), que nadie escribe a mano: el
- * teléfono los recorta y dibuja el botón en ese lugar.
- */
-export const SEPARADOR = '\u001e';
-
-/** Lo que el teléfono necesita para ejecutar una propuesta si dicen que sí. */
-export type Propuesta =
-  | { tipo: 'movimiento'; resumen: string; datos: {
-    type: number; amountMinor: number; accountId: string; categoryId: string | null;
-    description: string; date: number; } }
-  | { tipo: 'confirmar'; resumen: string; txId: string }
-  | { tipo: 'traspaso'; resumen: string; fromJarId: string; toJarId: string; amountMinor: number };
+/** Lo que se ve en pantalla mientras corre cada herramienta. */
+const HACIENDO: Record<string, string> = {
+  buscar_movimientos: 'Buscando en sus movimientos…',
+  ver_movimiento: 'Mirando el movimiento…',
+  simular_gasto: 'Haciendo la cuenta…',
+  recordar: 'Guardando…',
+  olvidar: 'Borrando de la memoria…',
+};
 
 const DIA = 86_400_000;
 const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -412,16 +415,26 @@ interface Contexto {
 const diaLocal = (epoch: number, offsetMin: number) =>
   new Date(epoch - offsetMin * 60_000).toISOString().slice(0, 10);
 
+/** Una línea por movimiento, la misma en todas las herramientas. */
+function linea(t: Transaction, c: Contexto, nombreCat: Map<string, string>, nombreCuenta: (id: string | null) => string): string {
+  const signo = t.type === TxType.INGRESO ? '+' : t.type === TxType.GASTO ? '-' : '~';
+  return `[${t.code || 'sin código'}] ${diaLocal(t.date, c.offsetMin)} ${signo}${t.amountMinor} `
+    + `${t.description} [${nombreCat.get(t.categoryId ?? '') ?? 'sin categoría'}] `
+    + `${nombreCuenta(t.accountId)}${t.destAccountId ? ` → ${nombreCuenta(t.destAccountId)}` : ''}`
+    + `${t.recurringId ? ' (pago habitual)' : ''}${t.bankConfirmedAt ? ' (visto en el banco)' : ''}`;
+}
+
 /** Ejecuta la herramienta contra la base. Devuelve texto compacto. */
 async function buscarMovimientos(c: Contexto, args: Record<string, unknown>): Promise<string> {
-  const [movimientos, categorias, entidades] = await Promise.all([
-    listarMovimientos(c.env, c.householdId, 1_000_000),
-    listarCategorias(c.env, c.householdId),
-    listarEntidades(c.env, c.householdId),
-  ]);
+  const snap = await snapshot(c.env, c.householdId, c.memberId);
+  if (!snap) return 'No encontré el hogar.';
+  const movimientos = snap.transactions;
+  const categorias = snap.categories;
+  const entidades = snap.entities;
 
   const indice = indexarCategorias(categorias);
   const nombreCat = new Map(categorias.map((x) => [x.id, x.name]));
+  const nombreCuenta = cuentaConDuenio(snap);
 
   const pedida = typeof args.economia === 'string' ? args.economia.toLowerCase() : null;
   const entidad = pedida ? entidades.find((e) => e.name.toLowerCase() === pedida) : undefined;
@@ -436,6 +449,18 @@ async function buscarMovimientos(c: Contexto, args: Record<string, unknown>): Pr
     : args.tipo === 'transferencia' ? TxType.TRANSFERENCIA : null;
   const desde = typeof args.desde === 'string' ? args.desde : null;
   const hasta = typeof args.hasta === 'string' ? args.hasta : null;
+  const min = Number.isInteger(args.monto_min) ? Number(args.monto_min) : null;
+  const max = Number.isInteger(args.monto_max) ? Number(args.monto_max) : null;
+  const cuenta = typeof args.cuenta === 'string' ? args.cuenta : null;
+  const persona = typeof args.persona === 'string'
+    ? snap.members.find((m) => igual(m.displayName, String(args.persona)))
+    : undefined;
+  if (typeof args.persona === 'string' && !persona) {
+    return `No hay nadie llamado "${args.persona}". Están: ${snap.members.map((m) => m.displayName).join(', ')}.`;
+  }
+  const idsCuenta = cuenta
+    ? new Set(snap.accounts.filter((a) => igual(a.name, cuenta)).map((a) => a.id))
+    : null;
   const mesDe = (t: number) => diaLocal(t, c.offsetMin).slice(0, 7);
 
   const filtrados = movimientos.filter((t) => {
@@ -445,6 +470,10 @@ async function buscarMovimientos(c: Contexto, args: Record<string, unknown>): Pr
     if (tipo !== null && t.type !== tipo) return false;
     if (desde && mesDe(t.date) < desde) return false;
     if (hasta && mesDe(t.date) > hasta) return false;
+    if (min !== null && t.amountMinor < min) return false;
+    if (max !== null && t.amountMinor > max) return false;
+    if (idsCuenta && !idsCuenta.has(t.accountId) && !idsCuenta.has(t.destAccountId ?? '')) return false;
+    if (persona && (t.paidBy ?? t.createdBy) !== persona.id) return false;
     return true;
   });
 
@@ -455,16 +484,25 @@ async function buscarMovimientos(c: Contexto, args: Record<string, unknown>): Pr
     0,
   );
 
-  const lineas = filtrados.slice(0, 60).map((t) => {
-    const signo = t.type === TxType.INGRESO ? '+' : t.type === TxType.GASTO ? '-' : '~';
-    return `[${t.code || 'sin código'}] ${diaLocal(t.date, c.offsetMin)} ${signo}${t.amountMinor} `
-      + `${t.description} [${nombreCat.get(t.categoryId ?? '') ?? 'sin categoría'}]`
-      + `${t.recurringId ? ' (pago habitual)' : ''}${t.bankConfirmedAt ? ' (visto en el banco)' : ''}`;
-  });
-
   return `${filtrados.length} movimientos, neto ${neto} centavos (~ = transferencia, no cuenta)`
     + `${filtrados.length > 60 ? ' (van los 60 más nuevos)' : ''}:\n`
-    + lineas.join('\n');
+    + filtrados.slice(0, 60).map((t) => linea(t, c, nombreCat, nombreCuenta)).join('\n');
+}
+
+async function verMovimiento(c: Contexto, args: Record<string, unknown>): Promise<string> {
+  const snap = await snapshot(c.env, c.householdId, c.memberId);
+  if (!snap) return 'No encontré el hogar.';
+  const codigo = String(args.codigo ?? '').trim().toUpperCase();
+  const t = snap.transactions.find((x) => x.code === codigo);
+  if (!t) return `No hay ningún movimiento con el código ${codigo}.`;
+  const nombreCat = new Map(snap.categories.map((x) => [x.id, x.name]));
+  const quien = (id: string | null) => snap.members.find((m) => m.id === id)?.displayName ?? null;
+  return [
+    linea(t, c, nombreCat, cuentaConDuenio(snap)),
+    `Lo hizo: ${quien(t.paidBy ?? t.createdBy) ?? '—'} · lo cargó: ${quien(t.createdBy) ?? '—'} el ${diaLocal(t.createdAt, c.offsetMin)}`,
+    t.notes ? `Notas: ${t.notes}` : '',
+    t.recurringId ? `Pago habitual: ${snap.recurring.find((r) => r.id === t.recurringId)?.name ?? '—'}` : '',
+  ].filter(Boolean).join('\n');
 }
 
 /** Con cuánto terminan el mes, con y sin un gasto que todavía no pasó. */
@@ -519,6 +557,50 @@ async function olvidar(c: Contexto, args: Record<string, unknown>): Promise<stri
   return meta.changes ? 'Olvidado.' : 'No encontré esa nota.';
 }
 
+type Snap = NonNullable<Awaited<ReturnType<typeof snapshot>>>;
+
+/** «BG principal de Avalon»: el nombre solo no alcanza, hay dos. */
+function cuentaConDuenio(snap: Snap) {
+  return (id: string | null) => {
+    const a = snap.accounts.find((x) => x.id === id);
+    if (!a) return '—';
+    const d = snap.members.find((m) => m.id === a.owner)?.displayName;
+    return d ? `${a.name} de ${d}` : a.name;
+  };
+}
+
+/** Una cuenta por nombre (y dueño si hay dos), o por qué no se encontró. */
+function resolverCuenta(snap: Snap, c: Contexto, nombre: unknown, duenio: unknown) {
+  const n = String(nombre ?? '');
+  const vivas = snap.accounts.filter((a) => !a.archived && a.trashedAt === null);
+  let cuentas = vivas.filter((a) => igual(a.name, n));
+  if (cuentas.length === 0) return `No hay ninguna cuenta llamada "${n}". Las que hay: ${[...new Set(vivas.map((a) => a.name))].join(', ')}.`;
+  if (cuentas.length > 1) {
+    const porDuenio = (id: string) => snap.members.find((m) => m.id === id)?.displayName ?? '';
+    const elegidas = typeof duenio === 'string'
+      ? cuentas.filter((a) => igual(porDuenio(a.owner), duenio))
+      : cuentas.filter((a) => a.owner === c.memberId);
+    if (elegidas.length !== 1) {
+      return `Hay ${cuentas.length} cuentas "${n}" (${cuentas.map((a) => porDuenio(a.owner) || 'compartida').join(', ')}). Di de quién es.`;
+    }
+    cuentas = elegidas;
+  }
+  return cuentas[0];
+}
+
+function resolverCategoria(snap: Snap, nombre: unknown, tipo: 'ingreso' | 'gasto') {
+  if (typeof nombre !== 'string' || !nombre.trim()) return null;
+  return snap.categories.find((x) => !x.archived && x.trashedAt === null && x.type === tipo && igual(x.name, nombre)) ?? null;
+}
+
+function resolverHabitual(snap: Snap, nombre: unknown) {
+  const n = String(nombre ?? '');
+  const r = snap.recurring.find((x) => x.active && igual(x.name, n));
+  return r ?? `No hay ningún pago habitual llamado "${n}". Los que hay: ${snap.recurring.filter((x) => x.active).map((x) => x.name).join(', ')}.`;
+}
+
+const montoValido = (v: unknown) => Number.isInteger(v) && Number(v) > 0 && Number(v) < 1e12;
+
 /** Arma una propuesta validada, o devuelve por qué no se puede. */
 async function proponer(
   c: Contexto, nombre: string, args: Record<string, unknown>,
@@ -526,71 +608,178 @@ async function proponer(
   const snap = await snapshot(c.env, c.householdId, c.memberId);
   if (!snap) return 'No encontré el hogar.';
   const moneda = snap.household.currency;
+  const $ = (m: number) => formatMonto(m, moneda);
+  const nombreCuenta = cuentaConDuenio(snap);
+  const fechaDe = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+    ? Date.parse(`${v}T12:00:00Z`) + c.offsetMin * 60_000 : null);
+  const porCodigo = (v: unknown) => {
+    const codigo = String(v ?? '').trim().toUpperCase();
+    return snap.transactions.find((t) => t.code === codigo) ?? `No hay ningún movimiento con el código ${codigo}.`;
+  };
+  const describir = (t: Transaction) => `${t.description} · ${$(t.amountMinor)} · ${diaLocal(t.date, c.offsetMin)} [${t.code}]`;
 
-  if (nombre === 'proponer_movimiento') {
-    const monto = Number(args.monto_minor);
-    if (!Number.isInteger(monto) || monto <= 0) return 'El monto tiene que ser un entero positivo en centavos.';
-    const tipo = args.tipo === 'ingreso' ? TxType.INGRESO : TxType.GASTO;
-    const nombreCuenta = String(args.cuenta ?? '');
-    let cuentas = snap.accounts.filter((a) => !a.archived && a.trashedAt === null && igual(a.name, nombreCuenta));
-    if (cuentas.length === 0) {
-      return `No hay ninguna cuenta llamada "${nombreCuenta}". Las que hay: ${snap.accounts.filter((a) => !a.archived && a.trashedAt === null).map((a) => a.name).join(', ')}.`;
-    }
-    if (cuentas.length > 1) {
-      const duenio = typeof args.duenio === 'string' ? args.duenio : null;
-      const porDuenio = (id: string) => snap.members.find((m) => m.id === id)?.displayName ?? '';
-      const elegidas = duenio
-        ? cuentas.filter((a) => igual(porDuenio(a.owner), duenio))
-        : cuentas.filter((a) => a.owner === c.memberId);
-      if (elegidas.length !== 1) {
-        return `Hay ${cuentas.length} cuentas "${nombreCuenta}" (${cuentas.map((a) => porDuenio(a.owner) || 'compartida').join(', ')}). Di de quién es con duenio.`;
+  switch (nombre) {
+    case 'proponer_movimiento': {
+      if (!montoValido(args.monto_minor)) return 'El monto tiene que ser un entero positivo en centavos.';
+      const monto = Number(args.monto_minor);
+      const tipo = args.tipo === 'ingreso' ? TxType.INGRESO : args.tipo === 'transferencia' ? TxType.TRANSFERENCIA : TxType.GASTO;
+      const cuenta = resolverCuenta(snap, c, args.cuenta, args.duenio);
+      if (typeof cuenta === 'string') return cuenta;
+      let destino: typeof cuenta | null = null;
+      if (tipo === TxType.TRANSFERENCIA) {
+        const d = resolverCuenta(snap, c, args.cuenta_destino, args.duenio_destino);
+        if (typeof d === 'string') return d;
+        if (d.id === cuenta.id) return 'El origen y el destino son la misma cuenta.';
+        destino = d;
       }
-      cuentas = elegidas;
+      const cat = tipo === TxType.TRANSFERENCIA ? null
+        : resolverCategoria(snap, args.categoria, tipo === TxType.INGRESO ? 'ingreso' : 'gasto');
+      const fecha = fechaDe(args.fecha) ?? Date.now();
+      const descripcion = String(args.descripcion ?? '').trim().slice(0, 200) || 'Movimiento';
+      const etiqueta = tipo === TxType.INGRESO ? 'Ingreso' : tipo === TxType.TRANSFERENCIA ? 'Transferencia' : 'Gasto';
+      return {
+        tipo: 'movimiento',
+        resumen: `${etiqueta} de ${$(monto)} · ${descripcion}${cat ? ` · ${cat.name}` : ''} · `
+          + `${nombreCuenta(cuenta.id)}${destino ? ` → ${nombreCuenta(destino.id)}` : ''} · ${diaLocal(fecha, c.offsetMin)}`,
+        datos: {
+          type: tipo, amountMinor: monto, accountId: cuenta.id, destAccountId: destino?.id ?? null,
+          categoryId: cat?.id ?? null, description: descripcion, date: fecha,
+        },
+      };
     }
-    const cuenta = cuentas[0];
-    const tipoCat = tipo === TxType.INGRESO ? 'ingreso' : 'gasto';
-    const cat = typeof args.categoria === 'string'
-      ? snap.categories.find((x) => !x.archived && x.trashedAt === null && x.type === tipoCat && igual(x.name, String(args.categoria)))
-      : undefined;
-    const fecha = typeof args.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.fecha)
-      ? Date.parse(`${args.fecha}T12:00:00Z`) + c.offsetMin * 60_000
-      : Date.now();
-    const descripcion = String(args.descripcion ?? '').trim().slice(0, 200) || 'Movimiento';
-    const dueno = snap.members.find((m) => m.id === cuenta.owner)?.displayName;
-    return {
-      tipo: 'movimiento',
-      resumen: `${tipo === TxType.INGRESO ? 'Ingreso' : 'Gasto'} de ${formatMonto(monto, moneda)} · ${descripcion}`
-        + `${cat ? ` · ${cat.name}` : ''} · ${cuenta.name}${dueno ? ` de ${dueno}` : ''} · ${diaLocal(fecha, c.offsetMin)}`,
-      datos: { type: tipo, amountMinor: monto, accountId: cuenta.id, categoryId: cat?.id ?? null, description: descripcion, date: fecha },
-    };
-  }
 
-  if (nombre === 'proponer_confirmar_banco') {
-    const codigo = String(args.codigo ?? '').trim().toUpperCase();
-    const tx = snap.transactions.find((t) => t.code === codigo);
-    if (!tx) return `No hay ningún movimiento con el código ${codigo}.`;
-    if (tx.bankConfirmedAt) return `${codigo} ya está confirmado en el banco.`;
-    return {
-      tipo: 'confirmar', txId: tx.id,
-      resumen: `Confirmar en el banco · ${tx.description} · ${formatMonto(tx.amountMinor, moneda)} [${codigo}]`,
-    };
-  }
-
-  if (nombre === 'proponer_traspaso') {
-    const monto = Number(args.monto_minor);
-    if (!Number.isInteger(monto) || monto <= 0) return 'El monto tiene que ser un entero positivo en centavos.';
-    const desde = snap.jars.filter((j) => igual(j.name, String(args.desde_jarra ?? '')));
-    const hacia = snap.jars.filter((j) => igual(j.name, String(args.hacia_jarra ?? '')));
-    if (desde.length !== 1 || hacia.length !== 1) {
-      return `No pude identificar las dos jarras. Las que hay: ${snap.jars.map((j) => j.name).join(', ')}.`;
+    case 'proponer_editar_movimiento': {
+      const t = porCodigo(args.codigo);
+      if (typeof t === 'string') return t;
+      const cambios: Extract<Propuesta, { tipo: 'editar' }>['cambios'] = {};
+      const partes: string[] = [];
+      if (args.monto_minor !== undefined) {
+        if (!montoValido(args.monto_minor)) return 'El monto tiene que ser un entero positivo en centavos.';
+        cambios.amountMinor = Number(args.monto_minor);
+        partes.push(`monto ${$(t.amountMinor)} → ${$(cambios.amountMinor)}`);
+      }
+      if (typeof args.descripcion === 'string' && args.descripcion.trim()) {
+        cambios.description = args.descripcion.trim().slice(0, 200);
+        partes.push(`«${t.description}» → «${cambios.description}»`);
+      }
+      if (args.fecha !== undefined) {
+        const f = fechaDe(args.fecha);
+        if (f === null) return 'La fecha va como YYYY-MM-DD.';
+        cambios.date = f;
+        partes.push(`fecha ${diaLocal(t.date, c.offsetMin)} → ${diaLocal(f, c.offsetMin)}`);
+      }
+      if (args.categoria !== undefined) {
+        if (t.type === TxType.TRANSFERENCIA) return 'Una transferencia no lleva categoría.';
+        const cat = resolverCategoria(snap, args.categoria, t.type === TxType.INGRESO ? 'ingreso' : 'gasto');
+        if (!cat) return `No hay una categoría "${args.categoria}" de ese tipo.`;
+        cambios.categoryId = cat.id;
+        partes.push(`categoría → ${cat.name}`);
+      }
+      if (args.cuenta !== undefined) {
+        const cu = resolverCuenta(snap, c, args.cuenta, args.duenio);
+        if (typeof cu === 'string') return cu;
+        cambios.accountId = cu.id;
+        partes.push(`cuenta ${nombreCuenta(t.accountId)} → ${nombreCuenta(cu.id)}`);
+      }
+      if (partes.length === 0) return 'No dijiste qué cambiar.';
+      return { tipo: 'editar', txId: t.id, cambios, peligro: true, resumen: `Corregir ${describir(t)}: ${partes.join(' · ')}` };
     }
-    if (desde[0].id === hacia[0].id) return 'Las dos jarras son la misma.';
-    return {
-      tipo: 'traspaso', fromJarId: desde[0].id, toJarId: hacia[0].id, amountMinor: monto,
-      resumen: `Pasar ${formatMonto(monto, moneda)} de ${desde[0].name} a ${hacia[0].name}`,
-    };
-  }
 
+    case 'proponer_borrar_movimiento': {
+      const t = porCodigo(args.codigo);
+      if (typeof t === 'string') return t;
+      return { tipo: 'borrar', txId: t.id, peligro: true, resumen: `Borrar ${describir(t)}` };
+    }
+
+    case 'proponer_confirmar_banco': {
+      const t = porCodigo(args.codigo);
+      if (typeof t === 'string') return t;
+      if (t.bankConfirmedAt) return `${t.code} ya está confirmado en el banco.`;
+      return { tipo: 'confirmar', txId: t.id, resumen: `Confirmar en el banco · ${describir(t)}` };
+    }
+
+    case 'proponer_traspaso': {
+      if (!montoValido(args.monto_minor)) return 'El monto tiene que ser un entero positivo en centavos.';
+      const monto = Number(args.monto_minor);
+      const desde = snap.jars.filter((j) => igual(j.name, String(args.desde_jarra ?? '')));
+      const hacia = snap.jars.filter((j) => igual(j.name, String(args.hacia_jarra ?? '')));
+      if (desde.length !== 1 || hacia.length !== 1) {
+        return `No pude identificar las dos jarras. Las que hay: ${snap.jars.map((j) => j.name).join(', ')}.`;
+      }
+      if (desde[0].id === hacia[0].id) return 'Las dos jarras son la misma.';
+      return {
+        tipo: 'traspaso', fromJarId: desde[0].id, toJarId: hacia[0].id, amountMinor: monto,
+        resumen: `Pasar ${$(monto)} de ${desde[0].name} a ${hacia[0].name}`,
+      };
+    }
+
+    case 'proponer_corregir_saldo': {
+      const cu = resolverCuenta(snap, c, args.cuenta, args.duenio);
+      if (typeof cu === 'string') return cu;
+      if (!Number.isInteger(args.saldo_real_minor)) return 'El saldo real va en centavos, entero.';
+      const real = Number(args.saldo_real_minor);
+      if (real === cu.balanceMinor) return `${nombreCuenta(cu.id)} ya tiene ${$(real)}: no hay nada que corregir.`;
+      const dif = real - cu.balanceMinor;
+      return {
+        tipo: 'saldo', accountId: cu.id, saldoMinor: real, peligro: true,
+        resumen: `Poner ${nombreCuenta(cu.id)} en ${$(real)} (hoy dice ${$(cu.balanceMinor)}; diferencia con el banco ${dif < 0 ? '−' : '+'}${$(Math.abs(dif))})`,
+      };
+    }
+
+    case 'proponer_marcar_pagado': {
+      const r = resolverHabitual(snap, args.pago_habitual);
+      if (typeof r === 'string') return r;
+      const ciclo = r.esperandoDesde !== null ? 'pendiente' : 'proximo';
+      const cuando = diaLocal(ciclo === 'pendiente' ? r.esperandoDesde! : r.nextRun, c.offsetMin);
+      return {
+        tipo: 'pagado', recurringId: r.id, ciclo,
+        resumen: `Registrar ya ${r.name} · ${$(r.amountMinor)} · el ${ciclo === 'pendiente' ? 'pendiente' : 'próximo'} del ${cuando}`,
+      };
+    }
+
+    case 'proponer_desmarcar_pago': {
+      const r = resolverHabitual(snap, args.pago_habitual);
+      if (typeof r === 'string') return r;
+      if (r.esperandoDesde !== null) return `${r.name} ya tiene un pago pendiente: primero hay que registrarlo.`;
+      const ultimo = snap.transactions.filter((t) => t.recurringId === r.id)
+        .sort((a, b) => b.date - a.date || b.createdAt - a.createdAt)[0];
+      if (!ultimo) return `${r.name} no tiene ningún pago registrado.`;
+      return {
+        tipo: 'desmarcar', recurringId: r.id, txId: ultimo.id, peligro: true,
+        resumen: `Desmarcar ${describir(ultimo)}: vuelve a Próximos y la plata vuelve a la cuenta`,
+      };
+    }
+
+    case 'proponer_pago_habitual': {
+      if (!montoValido(args.monto_minor)) return 'El monto tiene que ser un entero positivo en centavos.';
+      const monto = Number(args.monto_minor);
+      const tipo = args.tipo === 'ingreso' ? TxType.INGRESO : TxType.GASTO;
+      const cu = resolverCuenta(snap, c, args.cuenta, args.duenio);
+      if (typeof cu === 'string') return cu;
+      const frecuencias = ['semanal', 'quincenal', 'mensual', 'trimestral', 'semestral', 'anual'];
+      const frecuencia = String(args.frecuencia ?? '');
+      if (!frecuencias.includes(frecuencia)) return `La frecuencia tiene que ser una de: ${frecuencias.join(', ')}.`;
+      const entero = (v: unknown, min: number, max: number) =>
+        (Number.isInteger(v) && Number(v) >= min && Number(v) <= max ? Number(v) : null);
+      const datos = {
+        name: String(args.nombre ?? '').trim().slice(0, 60) || 'Pago habitual',
+        type: tipo, amountMinor: monto, accountId: cu.id,
+        categoryId: resolverCategoria(snap, args.categoria, tipo === TxType.INGRESO ? 'ingreso' : 'gasto')?.id ?? null,
+        frequency: frecuencia,
+        dayOfMonth: frecuencia === 'semanal' ? null : entero(args.dia_del_mes, 1, 31) ?? 1,
+        dayOfMonth2: frecuencia === 'quincenal' ? entero(args.dia_del_mes_2, 1, 31) ?? 31 : null,
+        dayOfWeek: frecuencia === 'semanal' ? entero(args.dia_de_semana, 0, 6) ?? 1 : null,
+        monthOfYear: ['anual', 'trimestral', 'semestral'].includes(frecuencia) ? entero(args.mes_del_anio, 1, 12) ?? 1 : null,
+      };
+      if (frecuencia === 'quincenal' && datos.dayOfMonth === datos.dayOfMonth2) return 'Los dos días de la quincena tienen que ser distintos.';
+      const primera = primeraFecha(reglaDe({ ...datos, frequency: frecuencia as Frecuencia }), Date.now());
+      return {
+        tipo: 'habitual', datos,
+        resumen: `Nuevo pago habitual: ${datos.name} · ${tipo === TxType.INGRESO ? '+' : ''}${$(monto)} · ${frecuencia} · `
+          + `${nombreCuenta(cu.id)} · el primero el ${diaLocal(primera, c.offsetMin)}`,
+      };
+    }
+  }
   return 'Herramienta desconocida.';
 }
 
@@ -653,12 +842,24 @@ export async function preguntar(
   }
 
   const mensajes: Anthropic.MessageParam[] = [];
-  for (const m of entrada) {
+  for (const [i, m] of entrada.entries()) {
     if (typeof m !== 'object' || m === null) return error('Mensaje inválido', 400);
     const o = m as Record<string, unknown>;
-    // Las propuestas viajan entre separadores: no son texto de la charla.
-    const crudo = typeof o.texto === 'string' ? o.texto : '';
-    const texto = crudo.split(SEPARADOR).filter((_, i) => i % 2 === 0).join('').slice(0, 4000);
+    // Las propuestas y los «estoy buscando…» no son texto de la charla.
+    const texto = soloTexto(typeof o.texto === 'string' ? o.texto : '').slice(0, 4000);
+    // La foto solo viaja en la pregunta de ahora: las de antes ya se leyeron.
+    const img = i === entrada.length - 1 && o.rol !== 'claude' && typeof o.imagen === 'object' && o.imagen !== null
+      ? o.imagen as Record<string, unknown> : null;
+    if (img) {
+      const tipo = TIPOS_IMAGEN.find((x) => x === img.tipo);
+      const datos = typeof img.datos === 'string' ? img.datos : '';
+      if (!tipo || !datos || datos.length > MAX_IMAGEN) return error('La foto no se pudo leer. Prueba con otra más chica.', 400);
+      mensajes.push({ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: tipo, data: datos } },
+        { type: 'text', text: texto.trim() || 'Te mando esta foto.' },
+      ] });
+      continue;
+    }
     if (!texto.trim()) continue;
     mensajes.push({ role: o.rol === 'claude' ? 'assistant' : 'user', content: texto });
   }
@@ -669,6 +870,17 @@ export async function preguntar(
   const c: Contexto = {
     env, householdId: sesion.householdId, memberId: sesion.memberId, offsetMin: offsetDe(body.offset),
   };
+  // El tope del dia, contado antes de gastar nada.
+  const dia = diaLocal(Date.now(), c.offsetMin);
+  const uso = await env.DB.prepare(
+    `INSERT INTO uso_consejero (household_id, dia, preguntas) VALUES (?1, ?2, 1)
+     ON CONFLICT(household_id, dia) DO UPDATE SET preguntas = preguntas + 1
+     RETURNING preguntas`,
+  ).bind(c.householdId, dia).first<{ preguntas: number }>();
+  if ((uso?.preguntas ?? 0) > MAX_PREGUNTAS_POR_DIA) {
+    return error(`Hoy ya le hicieron ${MAX_PREGUNTAS_POR_DIA} preguntas, que es el tope del día. Mañana sigue.`, 429);
+  }
+
   const resumen = await resumenDelHogar(env, c.householdId, c.memberId, c.offsetMin);
   if (!resumen) return error('No se encontró el hogar', 404);
 
@@ -735,10 +947,14 @@ export async function preguntar(
         const resultados: Anthropic.ToolResultBlockParam[] = [];
         for (const p of pedidos) {
           const args = (p.input ?? {}) as Record<string, unknown>;
+          // Mientras busca, la pantalla dice que esta haciendo en vez de
+          // quedarse callada. Se borra sola cuando llega el texto siguiente.
+          if (HACIENDO[p.name]) await escribir(`${ESTADO}${HACIENDO[p.name]}${ESTADO}`);
           let salida: string;
           let esError = false;
           try {
             if (p.name === 'buscar_movimientos') salida = await buscarMovimientos(c, args);
+            else if (p.name === 'ver_movimiento') salida = await verMovimiento(c, args);
             else if (p.name === 'simular_gasto') salida = await simularGasto(c, args);
             else if (p.name === 'recordar') salida = await recordar(c, args);
             else if (p.name === 'olvidar') salida = await olvidar(c, args);
@@ -821,6 +1037,8 @@ async function guardadoOGenerado(
   if (!cliente) return fila?.texto ?? null;
   const resumen = await resumenDelHogar(c.env, c.householdId, c.memberId, c.offsetMin);
   if (!resumen) return null;
+  // Lo lee la pareja, no quien abrio primero la app esa semana.
+  delete resumen.quienPregunta;
 
   try {
     const r = await cliente.messages.create({
