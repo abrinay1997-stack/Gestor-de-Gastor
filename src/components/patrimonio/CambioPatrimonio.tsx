@@ -62,32 +62,9 @@ export function LineaCambioPatrimonio({ periodo }: { periodo: Periodo }) {
 
 /** La tarjeta de Estadísticas: el cambio, por qué, de quién, y la evolución. */
 export function TarjetaPatrimonio({ periodo }: { periodo: Periodo }) {
-  const { household, members, accounts, transactions, adjustments } = useStore();
+  const { household, members } = useStore();
   const moneda = household?.currency ?? 'USD';
-  const decimales = decimalesDe(moneda);
   const c = useCambioPatrimonio(periodo);
-
-  // El patrimonio al cierre de los últimos seis meses, sin ir más atrás que
-  // la cuenta más vieja: antes de eso no había nada que medir.
-  const evolucion = useMemo(() => {
-    if (accounts.length === 0) return [];
-    const primera = Math.min(...accounts.map((a) => a.createdAt));
-    const hoy = Date.now();
-    const out: { mes: string; Patrimonio: number }[] = [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(hoy);
-      const p = periodoMes(new Date(d.getFullYear(), d.getMonth() - i, 15).getTime());
-      if (p.hasta < primera) continue;
-      const vivas = accounts.filter((a) => !a.archived);
-      const saldos = saldosEn(vivas, transactions, adjustments ?? [], Math.min(p.hasta, hoy));
-      const total = [...saldos.values()].reduce((x, y) => x + y, 0);
-      out.push({
-        mes: new Date(p.desde).toLocaleDateString('es', { month: 'short' }).replace('.', ''),
-        Patrimonio: total / 10 ** decimales,
-      });
-    }
-    return out;
-  }, [accounts, transactions, adjustments, decimales]);
 
   if (!c) return null;
 
@@ -164,9 +141,42 @@ export function TarjetaPatrimonio({ periodo }: { periodo: Periodo }) {
         })}
       </div>
 
-      {evolucion.length > 1 && (
-        <>
-          <p className="t-nota txt-2 mt-5 mb-2">Patrimonio al cierre de cada mes</p>
+    </Tarjeta>
+  );
+}
+
+/** El patrimonio al cierre de los últimos seis meses, en su propia tarjeta. */
+export function GraficoPatrimonio() {
+  const { household, accounts, transactions, adjustments } = useStore();
+  const moneda = household?.currency ?? 'USD';
+  const decimales = decimalesDe(moneda);
+  // El patrimonio al cierre de los últimos seis meses, sin ir más atrás que
+  // la cuenta más vieja: antes de eso no había nada que medir.
+  const evolucion = useMemo(() => {
+    if (accounts.length === 0) return [];
+    const primera = Math.min(...accounts.map((a) => a.createdAt));
+    const hoy = Date.now();
+    const out: { mes: string; Patrimonio: number }[] = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(hoy);
+      const p = periodoMes(new Date(d.getFullYear(), d.getMonth() - i, 15).getTime());
+      if (p.hasta < primera) continue;
+      const vivas = accounts.filter((a) => !a.archived);
+      const saldos = saldosEn(vivas, transactions, adjustments ?? [], Math.min(p.hasta, hoy));
+      const total = [...saldos.values()].reduce((x, y) => x + y, 0);
+      out.push({
+        mes: new Date(p.desde).toLocaleDateString('es', { month: 'short' }).replace('.', ''),
+        Patrimonio: total / 10 ** decimales,
+      });
+    }
+    return out;
+  }, [accounts, transactions, adjustments, decimales]);
+
+  if (evolucion.length <= 1) return null;
+  return (
+    <Tarjeta>
+      <>
+          <h2 className="t-seccion font-semibold txt mb-3">Patrimonio al cierre de cada mes</h2>
           <div className="h-36">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={evolucion} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
@@ -194,7 +204,6 @@ export function TarjetaPatrimonio({ periodo }: { periodo: Periodo }) {
             </ResponsiveContainer>
           </div>
         </>
-      )}
     </Tarjeta>
   );
 }
