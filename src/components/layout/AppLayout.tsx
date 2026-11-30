@@ -239,7 +239,9 @@ export function AppLayout({ solapa, alCambiar, alAgregar, children }: {
           se posaba sobre la lista y tapaba los botones de la fila que tenia
           debajo —el check de un pago habitual, por ejemplo, no se podia
           tocar—. Acompaña a la barra cuando se encoge. */}
-      <button
+      {/* En el consejero no: ahí se anota desde el chat, y el botón tapaba el
+          de enviar. */}
+      {solapa !== 'consejero' && <button
         onClick={alAgregar}
         aria-label="Registrar movimiento"
         className={cn(
@@ -255,7 +257,7 @@ export function AppLayout({ solapa, alCambiar, alAgregar, children }: {
         }}
       >
         <Plus size={24} />
-      </button>
+      </button>}
 
       {/* Barra inferior flotante, solo en celular.
           Sin etiquetas: eran las que la hacian alta, y cinco iconos de casa,

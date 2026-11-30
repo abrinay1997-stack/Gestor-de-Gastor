@@ -79,6 +79,12 @@ COMO RESPONDER
   Tampoco espanol de Espana: ni «vosotros», ni «quereis», ni «vale».
   Sin tecnicismos innecesarios.
 - Nada de listas largas ni titulos. Es un chat, no un informe.
+- Formato: **negrita** para el numero o la idea clave de cada parrafo (sin
+  abusar: una o dos por parrafo). Si hace falta enumerar, una lista corta con
+  «- » al principio de cada linea. Nada de titulos con #, tablas ni codigo.
+- Emojis: uno al principio de cada idea, para que se lea de un vistazo
+  (📈 creció, 📉 bajó, ⚠️ ojo, ✅ bien, 💡 consejo, 🎯 meta, 🧾 factura,
+  💰 plata). Sin exagerar: nunca mas de uno por parrafo.
 
 QUE ES ESTA APP, Y QUE PUEDE HACER
 
@@ -397,9 +403,13 @@ const HACIENDO: Record<string, string> = {
   buscar_movimientos: 'Buscando en sus movimientos…',
   ver_movimiento: 'Mirando el movimiento…',
   simular_gasto: 'Haciendo la cuenta…',
-  recordar: 'Guardando…',
+  recordar: 'Guardando en la memoria…',
   olvidar: 'Borrando de la memoria…',
 };
+
+/** Lo que se ve mientras decide usar una herramienta, antes de correrla. */
+const estadoDe = (herramienta: string) =>
+  HACIENDO[herramienta] ?? (herramienta.startsWith('proponer_') ? 'Preparando el botón…' : 'Trabajando…');
 
 const DIA = 86_400_000;
 const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -896,7 +906,17 @@ export async function preguntar(
     // Si la vuelta anterior dejo texto y esta va a escribir mas, un salto de
     // parrafo: antes salian pegados («Déjame ver.Gastaron $20»).
     let pendienteSalto = false;
+    // Que esta haciendo, para que la pantalla no muestre solo tres puntitos.
+    // No se repite el mismo dos veces seguidas.
+    let ultimoEstado = '';
+    const estado = async (t: string) => {
+      if (t === ultimoEstado) return;
+      ultimoEstado = t;
+      await escribir(`${ESTADO}${t}${ESTADO}`);
+    };
+    const conFoto = mensajes.some((m) => Array.isArray(m.content) && m.content.some((b) => b.type === 'image'));
     try {
+      await estado(conFoto ? 'Leyendo la foto…' : 'Revisando sus números…');
       for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta += 1) {
         let escribioEnEsta = false;
         const corriente = cliente.messages.stream({
@@ -913,9 +933,16 @@ export async function preguntar(
           tools: HERRAMIENTAS,
         });
 
+        corriente.on('streamEvent', (ev) => {
+          if (ev.type !== 'content_block_start') return;
+          if (ev.content_block.type === 'thinking') void estado('Pensando…');
+          else if (ev.content_block.type === 'tool_use') void estado(estadoDe(ev.content_block.name));
+        });
+
         corriente.on('text', (fragmento) => {
           if (pendienteSalto) { void escribir('\n\n'); pendienteSalto = false; }
           escribioEnEsta = true;
+          ultimoEstado = '';
           void escribir(fragmento);
         });
 
@@ -949,7 +976,7 @@ export async function preguntar(
           const args = (p.input ?? {}) as Record<string, unknown>;
           // Mientras busca, la pantalla dice que esta haciendo en vez de
           // quedarse callada. Se borra sola cuando llega el texto siguiente.
-          if (HACIENDO[p.name]) await escribir(`${ESTADO}${HACIENDO[p.name]}${ESTADO}`);
+          if (HACIENDO[p.name]) await estado(HACIENDO[p.name]);
           let salida: string;
           let esError = false;
           try {

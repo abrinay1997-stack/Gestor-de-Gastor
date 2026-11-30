@@ -369,6 +369,15 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
           escribiendo la siguiente pregunta mientras se lee la anterior, que es
           lo que uno hace. Mandarla sigue estando bloqueado —`enviar` corta si
           `pensando`— así que no se pisan dos respuestas. */}
+      {/* El compositor va fijo abajo, justo encima de la barra, como en
+          cualquier chat. Antes quedaba pegado al final de la conversación:
+          con dos mensajes, a media pantalla. El hueco del final reserva su
+          lugar para que nada quede debajo. */}
+      <div
+        className="fixed md:static inset-x-0 z-20 px-4 md:px-0 pt-2 pb-2 space-y-2 bg-[var(--fondo)]/95 backdrop-blur md:bg-transparent md:backdrop-blur-none"
+        style={{ bottom: 'calc(4.6rem + var(--piso))' }}
+      >
+        <div className="max-w-3xl mx-auto space-y-2">
       {/* Atajos: lo más común, sin escribir. */}
       {!pensando && (
         <div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1 [scrollbar-width:none]">
@@ -394,7 +403,7 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
         </div>
       )}
 
-      <div className="flex gap-2 items-end sticky bottom-2">
+      <div className="flex gap-2 items-end">
         {/* La factura: abre la cámara en el teléfono, o elegir una foto. */}
         <label
           aria-label="Mandar la foto de una factura"
@@ -438,6 +447,8 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
           <Icono nombre={pensando ? 'square' : 'arrow-up'} size={pensando ? 15 : 20} />
         </button>
       </div>
+        </div>
+      </div>
 
       {mensajes.length > 0 && !pensando && (
         <button
@@ -453,6 +464,7 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
         decisiones grandes conviene consultarlas con alguien que responda por
         ellas.
       </p>
+      <div className="h-24 md:hidden" aria-hidden />
     </div>
   );
 }
