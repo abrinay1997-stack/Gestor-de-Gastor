@@ -590,3 +590,10 @@
     filter: invert(1);
   }
 }
+
+/* El compositor del consejero llega hasta el borde de abajo: la barra flota
+   encima y, aunque se achique al desplazarse, no queda un hueco por donde se
+   vea la conversacion. */
+@media (max-width: 767px) {
+  .compositor { padding-bottom: calc(5.1rem + var(--piso)); }
+}
