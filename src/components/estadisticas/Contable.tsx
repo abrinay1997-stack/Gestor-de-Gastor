@@ -9,7 +9,8 @@
  * párrafos que expliquen, sin palabras de contador.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { api } from '../../api/client.ts';
 import { useStore } from '../../store/store.tsx';
 import {
   balanceGeneral, indicadoresDelMes, primerMes, resultadosPorEconomia,
@@ -294,6 +295,7 @@ function Cierre({ mes }: { mes: string }) {
 
   return (
     <div className="space-y-3 pb-6">
+      <ComentarioCierre mes={mes} />
       <Tarjeta>
         <h2 className="t-seccion font-semibold txt mb-1">Resumen</h2>
         <div className="divide-y divide-[var(--borde)]">
@@ -347,5 +349,31 @@ function Cierre({ mes }: { mes: string }) {
         </Tarjeta>
       )}
     </div>
+  );
+}
+
+/** Lo que dice el consejero del mes. Se escribe una vez y queda guardado. */
+function ComentarioCierre({ mes }: { mes: string }) {
+  const [texto, setTexto] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let vigente = true;
+    api.consejoCierre(mes)
+      .then((r) => { if (vigente) setTexto(r.texto); })
+      .catch(() => { if (vigente) setTexto(null); });
+    return () => { vigente = false; };
+  }, [mes]);
+  if (texto === null) return null;
+  return (
+    <Tarjeta>
+      <h2 className="t-seccion font-semibold txt mb-2">Lo que dice el consejero</h2>
+      {texto === undefined ? (
+        <div className="space-y-2 py-1">
+          <div className="h-3.5 rounded superficie-2 w-full animate-pulse" />
+          <div className="h-3.5 rounded superficie-2 w-4/5 animate-pulse" />
+        </div>
+      ) : (
+        <p className="t-fila txt leading-relaxed">{texto}</p>
+      )}
+    </Tarjeta>
   );
 }

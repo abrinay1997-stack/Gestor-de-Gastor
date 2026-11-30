@@ -480,6 +480,11 @@ export async function snapshot(
   ).bind(householdId).all<Fila>();
   const adjustments = filasAjustes.map(aAdjustment);
 
+  const { results: filasDescartados } = await env.DB.prepare(
+    'SELECT clave FROM aviso_descartado WHERE household_id = ?1',
+  ).bind(householdId).all<{ clave: string }>();
+  const avisosDescartados = filasDescartados.map((f) => f.clave);
+
   // Se reusa lo ya traido en vez de volver a consultarlo.
   const jars = await listarJarras(env, householdId, imputaciones, jarTransfers, jarAportes);
 
@@ -489,6 +494,6 @@ export async function snapshot(
   return {
     household: aHousehold(filaHogar),
     members, me, accounts, categories, jars, budgets, transactions, recurring,
-    imputaciones, jarTransfers, entities, jarAportes, adjustments,
+    imputaciones, jarTransfers, entities, jarAportes, adjustments, avisosDescartados,
   };
 }

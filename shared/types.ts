@@ -515,7 +515,7 @@ export interface Member {
  * reciente; el patrimonio es el estado de hoy.
  */
 export const SECCIONES_INICIO = [
-  'patrimonio', 'resumen', 'quien-gasto', 'presupuestos',
+  'patrimonio', 'resumen', 'consejero', 'quien-gasto', 'presupuestos',
   'por-categoria', 'pagos-habituales', 'ultimos',
 ] as const;
 export type SeccionInicio = (typeof SECCIONES_INICIO)[number];
@@ -539,6 +539,7 @@ export const SECCION_MOVIMIENTOS_LABEL: Record<SeccionMovimientos, string> = {
 export const SECCION_LABEL: Record<SeccionInicio, string> = {
   'resumen': 'Balance del mes',
   'patrimonio': 'Patrimonio',
+  'consejero': 'Tu consejero',
   'quien-gasto': 'Quién gastó',
   'presupuestos': 'Presupuestos',
   'por-categoria': 'En qué se fue',
@@ -577,6 +578,8 @@ export interface Snapshot {
    * hacia atras. Ver patrimonioEn.
    */
   adjustments?: Adjustment[];
+  /** Claves de los avisos que alguno marco como «esta bien asi». Ver shared/avisos.ts. */
+  avisosDescartados?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -584,6 +587,7 @@ export interface Snapshot {
 // ---------------------------------------------------------------------------
 
 export type LiveEvent =
+  | { kind: 'aviso:descartado'; clave: string; by: string }
   | { kind: 'adjustment:add'; adjustment: Adjustment; by: string }
   | { kind: 'tx:upsert'; tx: Transaction; by: string }
   | { kind: 'tx:delete'; id: string; by: string }

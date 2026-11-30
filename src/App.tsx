@@ -56,7 +56,7 @@ export default function App() {
     <>
       <AppLayout solapa={solapa} alCambiar={setSolapa} alAgregar={abrirNuevo}>
         {solapa === 'inicio' && (
-          <Inicio alVerMovimiento={setViendo} alEditarMovimiento={abrirEdicion} alAgregar={abrirNuevo} />
+          <Inicio alVerMovimiento={setViendo} alEditarMovimiento={abrirEdicion} alAgregar={abrirNuevo} alVerConsejero={() => setSolapa('consejero')} />
         )}
         {solapa === 'movimientos' && (
           <Movimientos
@@ -72,7 +72,7 @@ export default function App() {
             alVerConsejero={() => setSolapa('consejero')}
           />
         )}
-        {solapa === 'consejero' && <Consejero />}
+        {solapa === 'consejero' && <Consejero alVerMovimiento={setViendo} />}
         {solapa === 'analisis' && (
           <Suspense fallback={
             <div className="flex justify-center py-16">

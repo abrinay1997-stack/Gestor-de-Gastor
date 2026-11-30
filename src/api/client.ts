@@ -247,6 +247,23 @@ export const api = {
   borrarRecurrente: (id: string) => del<{ ok: true }>(`/api/recurring/${id}`),
 
   /** "Ya me pagaron": crea el movimiento ahora, sin esperar a la fecha. */
+  // --- el consejero ---
+  consejoSemana: () =>
+    get<{ texto: string | null; clave: string }>(`/api/consejo/semana?offset=${new Date().getTimezoneOffset()}`),
+  consejoCierre: (mes: string) =>
+    get<{ texto: string | null }>(`/api/consejo/cierre/${mes}?offset=${new Date().getTimezoneOffset()}`),
+  notasConsejero: () =>
+    get<{ notas: { id: string; tipo: 'acuerdo' | 'meta'; texto: string; createdBy: string | null; createdAt: number }[] }>('/api/consejo/notas'),
+  borrarNotaConsejero: (id: string) => del<{ ok: true }>(`/api/consejo/notas/${id}`),
+  conversaciones: () =>
+    get<{ conversaciones: { id: string; titulo: string; updatedAt: number }[] }>('/api/consejo/conversaciones'),
+  conversacion: (id: string) =>
+    get<{ id: string; titulo: string; mensajes: { rol: 'yo' | 'claude'; texto: string }[] }>(`/api/consejo/conversaciones/${id}`),
+  guardarConversacion: (id: string, mensajes: { rol: 'yo' | 'claude'; texto: string }[]) =>
+    put<{ ok: true }>(`/api/consejo/conversaciones/${id}`, { mensajes }),
+  borrarConversacion: (id: string) => del<{ ok: true }>(`/api/consejo/conversaciones/${id}`),
+  descartarAviso: (clave: string) => post<{ ok: true }>('/api/avisos/descartar', { clave }),
+
   confirmarTx: (id: string, confirmado: boolean) =>
     post<{ transaction: Transaction }>(`/api/transactions/confirmar/${id}`, { confirmado }),
   cobrarRecurrente: (id: string, d?: { amountMinor?: number; date?: number; ciclo?: 'pendiente' | 'proximo' }) =>

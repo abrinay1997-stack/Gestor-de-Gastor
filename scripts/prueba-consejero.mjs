@@ -53,9 +53,18 @@ function claudeDeMentira(guion) {
     let cuerpo = '';
     req.on('data', (c) => { cuerpo += c; });
     req.on('end', () => {
-      recibido.push(JSON.parse(cuerpo));
+      const pedido = JSON.parse(cuerpo);
+      recibido.push(pedido);
       const acto = guion[Math.min(vuelta, guion.length - 1)];
       vuelta += 1;
+      // Sin stream (el consejo de la semana, el cierre): un mensaje JSON entero.
+      if (!pedido.stream) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ id: 'msg_x', type: 'message', role: 'assistant', model: pedido.model,
+          content: [{ type: 'text', text: acto.textoPlano ?? 'Consejo de prueba.' }],
+          stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 5 } }));
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       for (const e of acto) res.write(e);
       res.end();
@@ -83,13 +92,13 @@ const actoTexto = (texto) => [
 ];
 
 /** Guion: pide la herramienta y corta. */
-const actoHerramienta = (args) => [
+const actoHerramienta = (args, nombre = 'buscar_movimientos') => [
   sse('message_start', { type: 'message_start', message: {
     id: 'msg_2', type: 'message', role: 'assistant', model: 'claude-opus-5',
     content: [], stop_reason: null, stop_sequence: null,
     usage: { input_tokens: 10, output_tokens: 0 } } }),
   sse('content_block_start', { type: 'content_block_start', index: 0,
-    content_block: { type: 'tool_use', id: 'toolu_1', name: 'buscar_movimientos', input: {} } }),
+    content_block: { type: 'tool_use', id: 'toolu_1', name: nombre, input: {} } }),
   sse('content_block_delta', { type: 'content_block_delta', index: 0,
     delta: { type: 'input_json_delta', partial_json: JSON.stringify(args) } }),
   sse('content_block_stop', { type: 'content_block_stop', index: 0 }),
@@ -150,7 +159,7 @@ async function main() {
   ok('hubo dos vueltas: pidió detalle y después respondió', recibido.length === 2, recibido.length);
 
   const p1 = recibido[0];
-  ok('el modelo es Opus 5', p1.model === 'claude-opus-5', p1.model);
+  ok('el modelo es Opus 5.5', p1.model === 'claude-opus-5-5', p1.model);
   ok('lleva la herramienta de detalle',
      p1.tools?.[0]?.name === 'buscar_movimientos', JSON.stringify(p1.tools?.[0]?.name));
 
@@ -171,6 +180,85 @@ async function main() {
   ok('con el monto real, en centavos',
      String(resultado?.content ?? '').includes('55924'),
      String(resultado?.content ?? '').slice(0, 120));
+
+  const ctx = JSON.parse(contexto.text.slice(contexto.text.indexOf('{')));
+  ok('sabe quién pregunta', ctx.quienPregunta?.nombre === 'Abrinay', JSON.stringify(ctx.quienPregunta));
+  ok('separa este mes de toda la historia',
+     ctx.esteMes?.gastoMinor === 55924 && Array.isArray(ctx.economiasDesdeSiempre), JSON.stringify(ctx.esteMes?.gastoMinor));
+  ok('sabe cuánto creció la plata', Array.isArray(ctx.crecimientoPorMes) && 'crecimiento' in ctx.esteMes);
+  ok('la tabla de tipos ya no está al revés', ctx.comoLeerlo.tablas.tx.includes('1 ajuste de saldo'));
+  ok('lo que viene trae el detalle cobro por cobro', Array.isArray(ctx.loQueViene?.detalle));
+  ok('las instrucciones ya no piden confirmar pagos habituales',
+     !p1.system[0].text.includes('hay\nque confirmarlos') && p1.system[0].text.includes('LA APP LO REGISTRA'));
+  ok('lleva las herramientas nuevas',
+     ['simular_gasto', 'recordar', 'olvidar', 'proponer_movimiento', 'proponer_confirmar_banco', 'proponer_traspaso']
+       .every((n) => p1.tools.some((t) => t.name === n)), p1.tools.map((t) => t.name).join(','));
+
+  console.log('\n4b. Propone, recuerda y simula');
+  async function preguntarCon(guion, texto) {
+    const m = claudeDeMentira(guion);
+    await new Promise((r) => m.servidor.listen(8861, r));
+    const r = await fetch(`${BASE}/api/consejo`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ mensajes: [{ rol: 'yo', texto }], offset: 300 }) });
+    const t = await r.text();
+    m.servidor.close();
+    return { texto: t, recibido: m.recibido };
+  }
+  const prop = await preguntarCon([
+    actoHerramienta({ tipo: 'gasto', monto_minor: 2000, descripcion: 'Gasolina', cuenta: 'bg principal' }, 'proponer_movimiento'),
+    actoTexto('Te dejé el botón.'),
+  ], 'Anota 20 de gasolina');
+  const partes = prop.texto.split('\u001e');
+  const propuesta = partes.length >= 3 ? JSON.parse(partes[1]) : null;
+  ok('LA PROPUESTA LLEGA AL TELÉFONO, VALIDADA, CON LA CUENTA RESUELTA',
+     propuesta?.tipo === 'movimiento' && propuesta.datos.accountId === cuenta.id && propuesta.datos.amountMinor === 2000,
+     prop.texto.slice(0, 200));
+  ok('y no registró nada por su cuenta',
+     !(await pedir('/api/snapshot')).datos.transactions.some((t) => t.description === 'Gasolina'));
+  ok('el texto de antes y de después no sale pegado', prop.texto.includes('\u001eTe dejé') || prop.texto.includes('\u001e\n\nTe dejé'), JSON.stringify(prop.texto.slice(-40)));
+
+  const mal = await preguntarCon([
+    actoHerramienta({ tipo: 'gasto', monto_minor: 2000, descripcion: 'X', cuenta: 'No existe' }, 'proponer_movimiento'),
+    actoTexto('No encontré la cuenta.'),
+  ], 'Anota algo');
+  const r2 = mal.recibido[1].messages.at(-1).content[0];
+  ok('una cuenta que no existe vuelve como error, sin botón', r2.is_error === true && !mal.texto.includes('\u001e'), JSON.stringify(r2).slice(0, 120));
+
+  await preguntarCon([
+    actoHerramienta({ tipo: 'meta', texto: 'Juntar 3 meses de colchón' }, 'recordar'),
+    actoTexto('Guardado.'),
+  ], 'Queremos juntar 3 meses de colchón');
+  const notas = await pedir('/api/consejo/notas');
+  ok('RECUERDA LA META', notas.datos.notas.some((n) => n.texto.includes('3 meses')), JSON.stringify(notas.datos));
+
+  const sim = await preguntarCon([
+    actoHerramienta({ monto_minor: 10000 }, 'simular_gasto'),
+    actoTexto('Les alcanza.'),
+  ], '¿Podemos gastar 100?');
+  const rs = String(sim.recibido[1].messages.at(-1).content[0].content);
+  ok('SIMULA EL FIN DE MES CON Y SIN EL GASTO', rs.includes('CON el gasto') && rs.includes('SIN el gasto'), rs.slice(0, 160));
+  ok('y en la memoria del contexto aparece la meta',
+     sim.recibido[0].system[1].text.includes('3 meses de colch'));
+
+  console.log('\n4c. Lo que escribe solo, conversaciones y avisos');
+  const mSem = claudeDeMentira([{ textoPlano: 'Esta semana: cuiden los regalos.' }]);
+  await new Promise((r) => mSem.servidor.listen(8861, r));
+  const sem1 = await pedir('/api/consejo/semana?offset=300');
+  const sem2 = await pedir('/api/consejo/semana?offset=300');
+  mSem.servidor.close();
+  ok('escribe el consejo de la semana', sem1.datos?.texto === 'Esta semana: cuiden los regalos.', JSON.stringify(sem1.datos));
+  ok('Y NO LO PAGA DOS VECES', mSem.recibido.length === 1 && sem2.datos?.texto === sem1.datos.texto, mSem.recibido.length);
+
+  const idc = crypto.randomUUID();
+  await pedir(`/api/consejo/conversaciones/${idc}`, { method: 'PUT', body: JSON.stringify({ mensajes: [
+    { rol: 'yo', texto: '¿Cómo venimos?' }, { rol: 'claude', texto: 'Bien.' }] }) });
+  const lista = await pedir('/api/consejo/conversaciones');
+  const una = await pedir(`/api/consejo/conversaciones/${idc}`);
+  ok('guarda y devuelve la conversación', lista.datos.conversaciones.some((c) => c.id === idc) && una.datos.mensajes.length === 2);
+
+  await pedir('/api/avisos/descartar', { method: 'POST', body: JSON.stringify({ clave: 'prueba:1' }) });
+  const snapA = await pedir('/api/snapshot');
+  ok('el aviso descartado queda guardado para los dos', snapA.datos.avisosDescartados?.includes('prueba:1'));
 
   console.log('\n5. Entradas inválidas');
   const vacio = await pedir('/api/consejo', { method: 'POST', body: JSON.stringify({ mensajes: [] }) });
