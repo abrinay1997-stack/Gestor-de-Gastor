@@ -565,7 +565,7 @@ export function CargaRapida({ abierta, alCerrar, editando }: {
     };
 
     try {
-      await guardarTx(entrada, editando?.id);
+      await guardarTx(entrada, editando?.id, editando?.updatedAt);
       if (!editando) borrarBorrador();
       vibrar();
       alCerrar();
