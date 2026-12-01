@@ -136,7 +136,19 @@ function reducer(s: Estado, a: Accion): Estado {
         accounts: a.snap.accounts, categories: a.snap.categories,
         entities: a.snap.entities,
         jars: a.snap.jars, budgets: a.snap.budgets, recurring: a.snap.recurring,
-        transactions: ordenar(a.snap.transactions),
+        // Lo guardado sin señal todavia no esta en el servidor. Si la foto lo
+        // tapara, desapareceria de la pantalla hasta subirse, y quien no lo ve
+        // lo vuelve a cargar (o cree que se perdio).
+        transactions: ordenar([
+          ...a.snap.transactions,
+          ...s.cola
+            .filter((c) => c.id && !a.snap.transactions.some((t) => t.id === c.id))
+            .map((c): Transaction => ({
+              ...c, id: c.id!, code: '', householdId: a.snap.household?.id ?? '',
+              createdBy: a.snap.me?.id ?? '', createdAt: c.date, updatedAt: c.date,
+              bankConfirmedAt: null,
+            })),
+        ]),
         imputaciones: a.snap.imputaciones, jarTransfers: a.snap.jarTransfers,
         jarAportes: a.snap.jarAportes ?? [],
         adjustments: a.snap.adjustments ?? [],
@@ -328,6 +340,16 @@ function leerCola(): TransactionInput[] {
   }
 }
 
+/** Lo que el servidor no acepto de la cola: se guarda para no perderlo. */
+function guardarRechazados(items: (TransactionInput & { motivo: string })[]): void {
+  try {
+    const previos = JSON.parse(localStorage.getItem('gg_rechazados_v1') ?? '[]') as unknown[];
+    localStorage.setItem('gg_rechazados_v1', JSON.stringify([...previos, ...items].slice(-50)));
+  } catch {
+    // Sin almacenamiento: queda el aviso en pantalla.
+  }
+}
+
 function escribirCola(cola: TransactionInput[]): void {
   try {
     localStorage.setItem(CLAVE_COLA, JSON.stringify(cola));
@@ -344,7 +366,8 @@ interface Acciones {
   instalar: (d: Parameters<typeof api.setup>[0]) => Promise<void>;
   salir: () => Promise<void>;
   recargar: () => Promise<void>;
-  guardarTx: (tx: TransactionInput, idExistente?: string) => Promise<void>;
+  /** `versionVista`: el `updatedAt` del movimiento cuando se abrio para editarlo. */
+  guardarTx: (tx: TransactionInput, idExistente?: string, versionVista?: number) => Promise<void>;
   borrarTx: (id: string) => Promise<void>;
   guardarCuenta: (c: Partial<Account>, id?: string) => Promise<void>;
   archivarCuenta: (id: string) => Promise<void>;
@@ -454,10 +477,12 @@ export function Store({ children }: { children: ReactNode }) {
   // Se usa una ref para que `vaciarCola` pueda leer la cola actual sin
   // volver a crearse en cada cambio (lo que reiniciaria los efectos).
   const colaRef = useRef<TransactionInput[]>([]);
+  /** Un solo lote subiendo a la vez: dos a la par mandarian lo mismo. */
+  const subiendoRef = useRef(false);
 
-  const avisar = useCallback((texto: string, tipo: 'error' | 'ok' = 'error') => {
+  const avisar = useCallback((texto: string, tipo: 'error' | 'ok' = 'error', ms = 4000) => {
     dispatch({ t: 'aviso', aviso: { texto, tipo } });
-    setTimeout(() => dispatch({ t: 'aviso', aviso: null }), 4000);
+    setTimeout(() => dispatch({ t: 'aviso', aviso: null }), ms);
   }, []);
 
   const cargar = useCallback(async () => {
@@ -492,13 +517,25 @@ export function Store({ children }: { children: ReactNode }) {
   /** Sube lo que haya quedado pendiente por falta de conexion. */
   const vaciarCola = useCallback(async () => {
     const pendientes = colaRef.current;
-    if (pendientes.length === 0) return;
+    if (pendientes.length === 0 || subiendoRef.current) return;
+    subiendoRef.current = true;
 
     try {
       const r = await api.crearTxLote(pendientes);
       for (const tx of r.transactions) dispatch({ t: 'tx:upsert', tx });
       dispatch({ t: 'saldos', accounts: r.accounts, jars: r.jars });
-      setCola([]);
+      // Solo sale de la cola lo que se mando. Antes se vaciaba entera al
+      // volver la respuesta, y un movimiento guardado sin señal MIENTRAS se
+      // subia el lote se perdia sin que nadie se enterara.
+      const enviados = new Set(pendientes.map((p) => p.id));
+      setCola(colaRef.current.filter((c) => !enviados.has(c.id)));
+      // Los rechazados no se tiran en silencio: se guardan aparte y se dice
+      // cuales fueron, con monto y motivo, para volver a cargarlos.
+      if (r.rechazados.length > 0) {
+        const perdidos = r.rechazados.map((x) => ({ ...pendientes[x.indice], motivo: x.motivo }));
+        guardarRechazados(perdidos);
+        for (const p of perdidos) if (p.id) dispatch({ t: 'tx:delete', id: p.id });
+      }
 
       if (r.transactions.length > 0) {
         avisar(
@@ -507,12 +544,37 @@ export function Store({ children }: { children: ReactNode }) {
         );
       }
       if (r.rechazados.length > 0) {
-        avisar(`${r.rechazados.length} movimiento(s) no se pudieron guardar`);
+        const lista = r.rechazados.map((x) => {
+          const p = pendientes[x.indice];
+          return `«${p?.description || 'sin descripción'}» ${((p?.amountMinor ?? 0) / 100).toFixed(2)}: ${x.motivo}`;
+        }).join(' · ');
+        avisar(`No se guardaron y hay que volver a cargarlos: ${lista}`, 'error', 20000);
       }
     } catch {
       // Sigue sin conexion. Se queda en la cola para el proximo intento.
+    } finally {
+      subiendoRef.current = false;
     }
   }, [avisar, setCola]);
+
+  // La cola se subia SOLO cuando el tiempo real se reconectaba. Si ese aviso
+  // no llegaba (la app quedaba abierta en segundo plano, el socket nunca se
+  // corto), lo guardado sin señal se quedaba en el telefono indefinidamente.
+  // Ahora tambien al volver la red, al volver a la app y cada minuto.
+  useEffect(() => {
+    if (!estado.autenticado) return;
+    const subir = () => { if (colaRef.current.length > 0) void vaciarCola(); };
+    const alVolver = () => { if (document.visibilityState === 'visible') subir(); };
+    subir();
+    window.addEventListener('online', subir);
+    document.addEventListener('visibilitychange', alVolver);
+    const reloj = setInterval(subir, 60_000);
+    return () => {
+      window.removeEventListener('online', subir);
+      document.removeEventListener('visibilitychange', alVolver);
+      clearInterval(reloj);
+    };
+  }, [estado.autenticado, vaciarCola]);
 
   // Tiempo real: se conecta solo cuando hay sesion.
   useEffect(() => {
@@ -617,7 +679,7 @@ export function Store({ children }: { children: ReactNode }) {
 
     recargar: cargar,
 
-    guardarTx: async (entrada, idExistente) => {
+    guardarTx: async (entrada, idExistente, versionVista) => {
       const id = idExistente ?? crypto.randomUUID();
       const esNuevo = !idExistente;
 
@@ -644,7 +706,12 @@ export function Store({ children }: { children: ReactNode }) {
       try {
         const r = esNuevo
           ? await api.crearTx({ ...entrada, id })
-          : await api.editarTx(id, entrada);
+          // Si todavia se esta guardando una version anterior, la fecha que
+          // se tiene es la optimista del telefono y no la de la base: ahi no
+          // se compara, para no avisar de un choque que no existe.
+          : await api.editarTx(id, entrada, estado.enVuelo.has(id)
+            ? undefined
+            : versionVista ?? (previo?.updatedAt || undefined));
 
         dispatch({ t: 'tx:upsert', tx: r.transaction });
         dispatch({ t: 'imputaciones', txId: r.transaction.id, imputaciones: r.imputaciones });

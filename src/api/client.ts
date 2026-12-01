@@ -124,8 +124,8 @@ export const api = {
   crearTx: (t: TransactionInput) =>
     post<{ transaction: Transaction } & ConSaldos & ConImputaciones>('/api/transactions', t),
 
-  editarTx: (id: string, t: TransactionInput) =>
-    put<{ transaction: Transaction } & ConSaldos & ConImputaciones>(`/api/transactions/${id}`, t),
+  editarTx: (id: string, t: TransactionInput, versionVista?: number) =>
+    put<{ transaction: Transaction } & ConSaldos & ConImputaciones>(`/api/transactions/${id}`, { ...t, versionVista }),
 
   borrarTx: (id: string) =>
     del<{ ok: true } & ConSaldos>(`/api/transactions/${id}`),

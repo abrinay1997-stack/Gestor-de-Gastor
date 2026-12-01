@@ -206,6 +206,17 @@ export async function editar(
   if (!existente) return error('El movimiento no existe', 404);
 
   const body = await cuerpo(req);
+
+  // Dos telefonos editando el mismo movimiento: sin esto ganaba el ultimo en
+  // guardar y el cambio del otro desaparecia sin aviso (por ejemplo, uno
+  // corregia el monto y el otro, con la version vieja en pantalla, le
+  // devolvia el monto viejo al cambiar la categoria). El telefono manda la
+  // version que tenia abierta; si ya no es la de la base, se le avisa.
+  const vista = typeof body.versionVista === 'number' ? body.versionVista : null;
+  if (vista !== null && existente.updatedAt !== vista) {
+    return error('Este movimiento lo cambió alguien más mientras lo editabas. Ábrelo de nuevo para ver la versión nueva.', 409);
+  }
+
   const v = await validar(body, env, sesion.householdId);
   if (v instanceof Response) return v;
 
