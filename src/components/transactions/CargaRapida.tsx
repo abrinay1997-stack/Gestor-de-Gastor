@@ -163,6 +163,16 @@ export function CargaRapida({ abierta, alCerrar, editando }: {
   activasRef.current = activas;
   const meRef = useRef(me);
   meRef.current = me;
+  /**
+   * La cuenta que se propone al abrir el formulario: la primera de quien
+   * anota. Antes era la primera de la lista, fuera de quien fuera, y las dos
+   * personas tienen cuentas con el mismo nombre: asi terminaban gastos de uno
+   * en la cuenta del otro sin que nadie lo notara.
+   */
+  const cuentaPropia = () => {
+    const lista = activasRef.current;
+    return (lista.find((c) => c.owner === meRef.current?.id) ?? lista[0])?.id ?? '';
+  };
   const monedaRef = useRef(moneda);
   monedaRef.current = moneda;
 
@@ -197,7 +207,7 @@ export function CargaRapida({ abierta, alCerrar, editando }: {
       setTipo(b.tipo as TxType);
       setMontoTexto(b.montoTexto);
       setDescripcion(b.descripcion);
-      setAccountId(activas.some((c) => c.id === b.accountId) ? b.accountId : (activas[0]?.id ?? ''));
+      setAccountId(activas.some((c) => c.id === b.accountId) ? b.accountId : cuentaPropia());
       setDestAccountId(activas.some((c) => c.id === b.destAccountId) ? b.destAccountId : '');
       setCategoryId(b.categoryId);
       setJarId(b.jarId);
@@ -215,7 +225,7 @@ export function CargaRapida({ abierta, alCerrar, editando }: {
       setTipo(TxType.GASTO);
       setMontoTexto('');
       setDescripcion('');
-      setAccountId(activas[0]?.id ?? '');
+      setAccountId(cuentaPropia());
       setDestAccountId('');
       setCategoryId('');
       setJarId('');
@@ -732,7 +742,7 @@ export function CargaRapida({ abierta, alCerrar, editando }: {
             <optgroup key={g.clave} label={g.nombre}>
               {g.cuentas.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name} · {formatMonto(c.balanceMinor, c.currency, { compacto: true })}
+                  {etiquetaCuenta(c, members)} · {formatMonto(c.balanceMinor, c.currency, { compacto: true })}
                 </option>
               ))}
             </optgroup>
@@ -746,7 +756,7 @@ export function CargaRapida({ abierta, alCerrar, editando }: {
               <optgroup key={g.clave} label={g.nombre}>
                 {g.cuentas.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name} · {formatMonto(c.balanceMinor, c.currency, { compacto: true })}
+                    {etiquetaCuenta(c, members)} · {formatMonto(c.balanceMinor, c.currency, { compacto: true })}
                   </option>
                 ))}
               </optgroup>
