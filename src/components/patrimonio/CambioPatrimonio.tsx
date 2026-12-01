@@ -79,7 +79,7 @@ export function TarjetaPatrimonio({ periodo }: { periodo: Periodo }) {
 
   const desglose = [
     { etiqueta: 'Ingresos − gastos', minor: c.flujoMinor },
-    { etiqueta: 'Diferencias con el banco', minor: c.conciliacionMinor },
+    { etiqueta: 'Correcciones de saldo', minor: c.conciliacionMinor },
     ...(c.otrosMinor !== 0 ? [{ etiqueta: 'Cuentas archivadas', minor: c.otrosMinor }] : []),
   ];
 

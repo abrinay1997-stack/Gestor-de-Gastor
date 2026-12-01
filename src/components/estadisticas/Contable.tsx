@@ -95,7 +95,7 @@ export function TarjetaIndicadores({ mes, movs }: { mes: string; movs: Transacti
     });
   }
   filas.push({
-    etiqueta: 'Diferencias con el banco',
+    etiqueta: 'Correcciones de saldo',
     valor: conSigno(i.diferenciasBancoMinor, moneda),
     color: i.diferenciasBancoMinor !== 0 ? 'text-amber-600 dark:text-amber-500' : undefined,
   });
@@ -302,7 +302,7 @@ function Cierre({ mes }: { mes: string }) {
           <Fila etiqueta="Empezaron con" valor={formatMonto(c.inicioMinor, moneda)} />
           <Fila etiqueta="Entró" valor={`+${formatMonto(r.ingresoMinor, moneda)}`} color="text-marca-600 dark:text-marca-500" />
           <Fila etiqueta="Salió" valor={`−${formatMonto(r.gastoMinor, moneda)}`} />
-          <Fila etiqueta="Diferencias con el banco" valor={conSigno(c.conciliacionMinor, moneda)} />
+          <Fila etiqueta="Correcciones de saldo" valor={conSigno(c.conciliacionMinor, moneda)} />
           {c.otrosMinor !== 0 && <Fila etiqueta="Cuentas archivadas" valor={conSigno(c.otrosMinor, moneda)} />}
           <Fila etiqueta="Terminaron con" valor={formatMonto(c.finMinor, moneda)} fuerte />
           <Fila etiqueta="Creció" valor={conSigno(c.cambioMinor, moneda)} color={colorDe(c.cambioMinor)} fuerte />

@@ -170,7 +170,7 @@ Esto es lo que existe, entero:
 - EL CONSEJERO EN EL INICIO. Una tarjeta con el consejo de la semana (lo
   escribes tu) y los avisos (jarras en rojo, pagos pendientes, gasto fuera de
   lo normal, posibles duplicados, fechas raras, plata cruzada entre economias,
-  diferencias con el banco). Cada aviso se puede descartar si esta bien asi.
+  correcciones de saldo). Cada aviso se puede descartar si esta bien asi.
 - COMO FUNCIONA POR DEBAJO, por si preguntan: los dos telefonos ven los cambios
   al instante, sin refrescar; lo que se carga sin senal queda guardado y se
   sube solo al volver la conexion; y cada persona elige su tema claro u oscuro.
@@ -202,7 +202,7 @@ COMO LEER LOS NUMEROS
   en curso esta en "esteMes". Si preguntan por este mes, usa esteMes.
 - "Ingresos menos gastos" NO es cuanto crecio la plata. Cuanto crecio esta en
   esteMes.crecimiento y en crecimientoPorMes (patrimonio al empezar y al
-  terminar). Difieren por las diferencias con el banco.
+  terminar). Difieren por las correcciones de saldo (cuando alguien iguala una cuenta a mano con lo que dice el banco).
 - "avisos" son reglas fijas que ya detectaron algo. Si vienen al caso,
   nombralos.
 - Lo que esta en la papelera no aparece en ningun numero del contexto.

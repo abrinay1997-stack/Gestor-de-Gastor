@@ -160,11 +160,11 @@ export function calcularAvisos(d: {
     }
   }
 
-  // 7. Diferencias con el banco este mes.
+  // 7. Correcciones de saldo este mes.
   if (ind.diferenciasBancoMinor !== 0) {
     out.push({
       clave: `banco:${mes}:${ind.diferenciasBancoMinor}`, nivel: 'info', codigos: [],
-      texto: `Este mes las diferencias con el banco suman ${ind.diferenciasBancoMinor < 0 ? '−' : '+'}${$(ind.diferenciasBancoMinor)}.`,
+      texto: `Este mes las correcciones de saldo (cuentas igualadas a mano con el banco) suman ${ind.diferenciasBancoMinor < 0 ? '−' : '+'}${$(ind.diferenciasBancoMinor)}.`,
     });
   }
 
