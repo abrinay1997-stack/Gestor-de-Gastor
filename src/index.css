@@ -615,34 +615,32 @@
   border: 0.5px solid rgb(0 0 0 / 0.08);
   box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.55), 0 4px 16px -6px rgb(0 0 0 / 0.18);
 }
-/* Enviar: vidrio teñido de verde. Apagado, el mismo vidrio sin tinta. */
+/* Enviar: vidrio tintado con el verde de la app. Sin nada escrito sigue
+   siendo verde, solo más transparente: es el mismo vidrio, apagado. */
 .pieza-vidrio-marca {
   background: var(--color-marca-600);
-  background: color-mix(in srgb, var(--color-marca-600) 82%, transparent);
+  background: color-mix(in srgb, var(--color-marca-600) 78%, transparent);
   -webkit-backdrop-filter: blur(12px) saturate(1.8);
   backdrop-filter: blur(12px) saturate(1.8);
-  border: 0.5px solid rgb(255 255 255 / 0.2);
-  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.35), 0 4px 16px -6px rgb(0 0 0 / 0.25);
+  border: 0.5px solid rgb(255 255 255 / 0.22);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.4), 0 4px 16px -6px color-mix(in srgb, var(--color-marca-600) 55%, transparent);
 }
 .pieza-vidrio-marca:disabled {
-  background: color-mix(in srgb, var(--superficie) 55%, transparent);
-  color: var(--texto-3);
-  border-color: rgb(0 0 0 / 0.08);
+  background: color-mix(in srgb, var(--color-marca-600) 42%, transparent);
+  color: rgb(255 255 255 / 0.75);
 }
-:root[data-tema='oscuro'] .pieza-vidrio,
-:root[data-tema='oscuro'] .pieza-vidrio-marca:disabled {
+:root[data-tema='oscuro'] .pieza-vidrio {
   border-color: rgb(255 255 255 / 0.10);
   box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.10), 0 4px 16px -6px rgb(0 0 0 / 0.5);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-tema='claro']) .pieza-vidrio,
-  :root:not([data-tema='claro']) .pieza-vidrio-marca:disabled {
+  :root:not([data-tema='claro']) .pieza-vidrio {
     border-color: rgb(255 255 255 / 0.10);
     box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.10), 0 4px 16px -6px rgb(0 0 0 / 0.5);
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .pieza-vidrio, .pieza-vidrio-marca:disabled { background: var(--superficie); }
+  .pieza-vidrio { background: var(--superficie); }
   .pieza-vidrio-marca { background: var(--color-marca-600); }
 }
 
@@ -650,6 +648,6 @@
    la barra se encoge al desplazarse, así el compositor la acompaña. */
 @media (max-width: 767px) {
   .compositor {
-    bottom: calc(var(--piso) + var(--alto-barra, 4.4rem) + 0.5rem);
+    bottom: calc(var(--piso) + var(--alto-barra, 4.4rem) + 0.375rem);
   }
 }

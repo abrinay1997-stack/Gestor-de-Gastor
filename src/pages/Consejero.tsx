@@ -419,7 +419,7 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
           lugar para que nada quede debajo. */}
       <div
         ref={compositorRef}
-        className="compositor fixed md:static inset-x-0 z-20 px-4 md:px-0 space-y-2 pointer-events-none md:pointer-events-auto"
+        className="compositor fixed md:static inset-x-0 z-20 px-4 md:px-0 mb-0 space-y-2 pointer-events-none md:pointer-events-auto"
       >
         <div className="max-w-3xl mx-auto space-y-2">
       {foto && (
