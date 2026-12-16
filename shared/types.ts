@@ -619,6 +619,8 @@ export interface Snapshot {
 // ---------------------------------------------------------------------------
 
 export type LiveEvent =
+  /** Cambió algo compartido que no es plata (el aniversario): volver a pedirlo. */
+  | { kind: 'setting:upsert'; clave: 'aniversario'; by: string }
   | { kind: 'aviso:descartado'; clave: string; by: string }
   | { kind: 'adjustment:add'; adjustment: Adjustment; by: string }
   | { kind: 'tx:upsert'; tx: Transaction; by: string }

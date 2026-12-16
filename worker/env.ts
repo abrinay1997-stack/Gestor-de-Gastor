@@ -3,6 +3,12 @@ export interface Env {
   HUB: DurableObjectNamespace;
   ASSETS: Fetcher;
   /**
+   * Bucket privado de R2 para las fotos del aniversario. Sin acceso público
+   * ni dominio r2.dev: las fotos solo salen por /api/aniversario/foto, con
+   * la sesión del hogar. Si falta, la foto del mes queda apagada.
+   */
+  FOTOS_PRIVADAS?: R2Bucket;
+  /**
    * Clave que habilita a crear el hogar la primera vez (endpoint /api/setup).
    * Se define con `wrangler secret put SETUP_KEY`. Sin esto, cualquiera que
    * encuentre la URL podria crear el hogar antes que tú.

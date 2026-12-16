@@ -4,6 +4,8 @@
  */
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { SeccionAniversario } from '../components/aniversario/Aniversario.tsx';
+import { useAniversario } from '../temas/useAniversario.ts';
 import { useStore } from '../store/store.tsx';
 import { api } from '../api/client.ts';
 import type { Descarte } from '../api/client.ts';
@@ -1635,6 +1637,7 @@ function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => vo
   const actual = me?.theme ?? 'auto';
   const [elegido, setElegido] = useState<Tema>(actual);
   useEffect(() => { setElegido(actual); }, [actual]);
+  const aniversario = useAniversario(abierta);
 
   async function elegir(t: Tema) {
     if (t === elegido) return;
@@ -1671,6 +1674,7 @@ function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => vo
             </button>
           ))}
         </div>
+        <SeccionAniversario datos={aniversario.datos} recargar={() => void aniversario.recargar()} />
       </div>
     </Hoja>
   );

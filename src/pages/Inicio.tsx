@@ -8,6 +8,9 @@
 
 import { useMemo, useState } from 'react';
 import { useStore } from '../store/store.tsx';
+import { AvisoBorrador, TarjetaAniversario } from '../components/aniversario/Aniversario.tsx';
+import { useAniversario } from '../temas/useAniversario.ts';
+import { useTemporada } from '../temas/useTemporada.ts';
 import { formatMonto } from '@shared/money';
 import {
   autorDe, calcularPatrimonio, claveMes, estadoPresupuestos, filtrarPorEntidad,
@@ -85,6 +88,9 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
       (r.entityId ?? (r.categoryId ? porId.get(r.categoryId)?.entityId ?? null : null)) === entidadActiva
     ));
   }, [todosLosHabituales, categories, entidadActiva]);
+
+  const temporada = useTemporada();
+  const aniversario = useAniversario();
 
   const nombreActiva = entities.find((e) => e.id === entidadActiva)?.name ?? '';
 
@@ -264,6 +270,9 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
   return (
     <div className="space-y-3">
       <SelectorPeriodo periodo={periodo} alCambiar={setPeriodo} />
+
+      {temporada === 'aniversario' && aniversario.datos && <TarjetaAniversario datos={aniversario.datos} />}
+      {aniversario.datos && <AvisoBorrador datos={aniversario.datos} alAprobar={() => void aniversario.recargar()} />}
 
       {orden.map((id) => secciones[id] && <div key={id}>{secciones[id]}</div>)}
 

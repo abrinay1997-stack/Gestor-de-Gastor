@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './temas/navidad.css';
+@import './temas/aniversario.css';
 
 /* dark: sigue al tema que se ve (<html data-tema>), no al teléfono. Ver
    src/temas/aplicar.ts: data-tema es siempre claro u oscuro. */
