@@ -14,14 +14,12 @@ import {
   entidadDe, entidadPorDefecto, flujoDeJarras, indexarCategorias, jarrasDe,
   repartirEnJarras, sinAsignar, validarJarras,
 } from '@shared/domain';
-import { periodoMes, type Periodo } from '@shared/periodo';
 import type { Entity, Jar, Transaction } from '@shared/types';
 import { FilaMovimiento } from './Inicio.tsx';
 import {
   Barra, Boton, Campo, Ficha, FilaLista, Hoja, Icono, Lista, Selector, SelectorIcono,
   Tarjeta, Vacio,
 } from '../components/ui/base.tsx';
-import { SelectorPeriodo } from '../components/ui/periodo.tsx';
 import { useConfirmar } from '../components/ui/confirmar.tsx';
 import { cn, fechaCorta } from '../lib/utils.ts';
 import { MontoAnimado } from '../components/ui/numero.tsx';
@@ -80,26 +78,11 @@ export function Jarras({ alVerMovimiento }: { alVerMovimiento: (tx: Transaction)
   // Desde y hacia que jarra, cuando la accion sale del detalle de una.
   const [desdeJarra, setDesdeJarra] = useState<string | undefined>();
   const [haciaJarra, setHaciaJarra] = useState<string | undefined>();
-  const [periodo, setPeriodo] = useState<Periodo>(() => periodoMes(Date.now()));
   const [poniendoAlDia, setPoniendoAlDia] = useState(false);
 
-  const fechaDe = useMemo(() => {
-    const mapa = new Map(transactions.map((t) => [t.id, t.date]));
-    return (txId: string) => mapa.get(txId);
-  }, [transactions]);
-
-  // Lo que entro y salio en el periodo elegido. El saldo grande sigue siendo
-  // el de toda la vida: es el que dice si se puede gastar.
-  //
-  // Los APORTES van adentro. El saldo siempre los conto y el flujo no, asi que
-  // una jarra con $150 de saldo mostraba "entro $200, salio $559" y la barra
-  // salia roja entera: le faltaban los $509 que se le habian repartido a mano
-  // desde el sin asignar. Repartir a una jarra es plata que entra, igual que
-  // un ingreso.
-  const flujo = useMemo(
-    () => flujoDeJarras(jars, imputaciones, jarTransfers, jarAportes, fechaDe, periodo),
-    [jars, imputaciones, jarTransfers, fechaDe, periodo, jarAportes],
-  );
+  // Las jarras miden el presente: lo que hay hoy en cada una. No hay selector
+  // de mes ni «entró / salió» del mes: eso es historia, y para la historia
+  // está Estadísticas.
   // La barra mide cuanto de lo que la jarra recibio EN TODA SU VIDA ya se
   // gasto. Medirlo contra el mes daria la barra llena en cuanto el ingreso
   // entre el mes anterior, aunque la jarra siga casi intacta.
@@ -232,15 +215,12 @@ export function Jarras({ alVerMovimiento }: { alVerMovimiento: (tx: Transaction)
             </Tarjeta>
           )}
 
-          <SelectorPeriodo periodo={periodo} alCambiar={setPeriodo} />
-
           {/* Una lista agrupada por economia. Antes cada jarra era una tarjeta
               con sombra: tres jarras llenaban la pantalla y cada una repetia
               «Sin movimientos» debajo de una barra vacia. */}
           {grupos.map((g) => (
           <Lista key={g.entidad?.id ?? 'todas'} titulo={g.entidad?.name}>
             {g.jarras.map((j) => {
-              const f = flujo.get(j.id) ?? { entroMinor: 0, salioMinor: 0 };
               const vida = flujoVida.get(j.id) ?? { entroMinor: 0, salioMinor: 0 };
               const enRojo = j.balanceMinor < 0;
               // El numero grande es SIEMPRE lo que queda. Es el que se usa
@@ -286,23 +266,11 @@ export function Jarras({ alVerMovimiento }: { alVerMovimiento: (tx: Transaction)
                     <Barra ratio={gastado} color={enRojo ? '#ef4444' : j.color} />
                   </div>
 
-                  {/* Una linea abajo SOLO si hay algo que decir. Antes, una
-                      jarra sin movimientos del mes escribia «Sin movimientos»
-                      debajo de una barra en cero: dos maneras de decir nada,
-                      repetidas en cada jarra. */}
-                  {enRojo ? (
+                  {/* Solo si hay algo que decir: que no quede nada. */}
+                  {enRojo && (
                     <p className="t-nota text-red-500 mt-2 leading-relaxed">
                       Salió más de lo que esta jarra recibió en toda su vida.
                       Pásale plata desde otra con «Mover».
-                    </p>
-                  ) : (f.entroMinor !== 0 || f.salioMinor !== 0) && (
-                    /* Sin el nombre del mes: lo dice el selector de arriba, y
-                       repetirlo en cada una de las seis jarras es la misma
-                       palabra seis veces. */
-                    <p className="t-nota txt-3 mt-2">
-                      Entró <span className="tabular">{formatMonto(f.entroMinor, moneda)}</span>
-                      {' · Salió '}
-                      <span className="tabular">{formatMonto(f.salioMinor, moneda)}</span>
                     </p>
                   )}
                 </FilaLista>

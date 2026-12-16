@@ -21,6 +21,7 @@ import {
   TextoConsejero, cambiarPropuesta, marcarPropuesta, vencerPropuestas,
 } from '../components/consejero/TextoConsejero.tsx';
 import { cn } from '../lib/utils.ts';
+import { useConfirmar } from '../components/ui/confirmar.tsx';
 import { TarjetaConsejero } from '../components/consejero/TarjetaConsejero.tsx';
 import { TarjetaObjetivo } from '../components/plan/TarjetaObjetivo.tsx';
 
@@ -55,14 +56,6 @@ async function achicarFoto(archivo: File): Promise<{ tipo: 'image/jpeg'; datos: 
     URL.revokeObjectURL(url);
   }
 }
-
-/** Lo que se toca para empezar sin escribir. */
-const ATAJOS = [
-  { etiqueta: 'Anotar gasto', texto: 'Quiero anotar un gasto: ' },
-  { etiqueta: '¿Cómo vamos?', texto: '¿Cómo venimos este mes?' },
-  { etiqueta: '¿Podemos gastar…?', texto: '¿Podemos gastar $' },
-  { etiqueta: 'Revisar errores', texto: '¿Hay algo raro o repetido en los números? Si hay, propón cómo arreglarlo.' },
-];
 
 /** Preguntas para arrancar. Son las que se hacen mirando esta pantalla. */
 const SUGERENCIAS = [
@@ -418,24 +411,9 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
           lugar para que nada quede debajo. */}
       <div
         ref={compositorRef}
-        className="compositor fixed md:static inset-x-0 bottom-0 z-20 px-4 md:px-0 pt-2 space-y-2 bg-[var(--fondo)] md:bg-transparent"
+        className="compositor compositor-vidrio fixed md:static inset-x-0 bottom-0 z-20 px-4 md:px-0 pt-2 space-y-2"
       >
         <div className="max-w-3xl mx-auto space-y-2">
-      {/* Atajos: lo más común, sin escribir. */}
-      {!pensando && (
-        <div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1 [scrollbar-width:none]">
-          {ATAJOS.map((a) => (
-            <button
-              key={a.etiqueta}
-              onClick={() => setPregunta(a.texto)}
-              className="shrink-0 min-h-9 px-3 rounded-full superficie borde border t-nota font-medium txt-2"
-            >
-              {a.etiqueta}
-            </button>
-          ))}
-        </div>
-      )}
-
       {foto && (
         <div className="flex items-center gap-3 superficie borde border rounded-2xl p-2">
           <img src={`data:${foto.tipo};base64,${foto.datos}`} alt="Factura" className="h-14 w-14 object-cover rounded-xl" />
@@ -450,7 +428,7 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
         {/* La factura: abre la cámara en el teléfono, o elegir una foto. */}
         <label
           aria-label="Mandar la foto de una factura"
-          className="w-12 h-12 shrink-0 rounded-full superficie borde border flex items-center justify-center txt-2 active:scale-[0.92]"
+          className="campo-vidrio w-12 h-12 shrink-0 rounded-full borde border flex items-center justify-center txt-2 active:scale-[0.92]"
         >
           <Icono nombre="camera" size={19} />
           <input
@@ -465,7 +443,7 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
           placeholder="Pregunta algo..."
           enterKeyHint="send"
           aria-label="Tu pregunta"
-          className="flex-1 min-w-0 min-h-12 px-4 rounded-2xl superficie borde border txt t-campo outline-none focus:border-marca-500"
+          className="campo-vidrio flex-1 min-w-0 min-h-12 px-4 rounded-2xl borde border txt t-campo outline-none focus:border-marca-500"
         />
         {/* Redondo y del tamaño del campo, con la flecha adentro: es la forma
             que tiene este botón en cualquier chat, y además el ícono que pedía
@@ -502,11 +480,6 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
         </button>
       )}
 
-      <p className="t-nota txt-3 text-center px-4 leading-relaxed">
-        Orienta con tus números, pero no es un asesor matriculado. Las
-        decisiones grandes conviene consultarlas con alguien que responda por
-        ellas.
-      </p>
       <div className="md:hidden" style={{ height: altoCompositor + 8 }} aria-hidden />
     </div>
   );
@@ -514,13 +487,22 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
 
 function ListaConversaciones({ alAbrir, actual }: { alAbrir: (id: string) => void; actual: string }) {
   const { avisar } = useStore();
+  const confirmar = useConfirmar();
   const [lista, setLista] = useState<{ id: string; titulo: string; updatedAt: number }[] | null>(null);
   useEffect(() => {
     api.conversaciones().then((r) => setLista(r.conversaciones)).catch(() => setLista([]));
   }, []);
 
+  // Siempre se pregunta antes: un dedazo no puede borrar una conversación.
   const borrar = async (id: string) => {
-    setLista((l) => l?.filter((c) => c.id !== id) ?? l);
+    const c = lista?.find((x) => x.id === id);
+    const ok = await confirmar({
+      titulo: '¿Borrar esta conversación?',
+      detalle: `«${c?.titulo ?? 'Sin título'}» se borra para siempre.`,
+      destructivo: true,
+    });
+    if (ok !== true) return;
+    setLista((l) => l?.filter((x) => x.id !== id) ?? l);
     await api.borrarConversacion(id).catch((e) => avisar(e instanceof Error ? e.message : 'No se pudo borrar'));
   };
 
@@ -551,13 +533,22 @@ function ListaConversaciones({ alAbrir, actual }: { alAbrir: (id: string) => voi
 
 function Memoria() {
   const { avisar, members } = useStore();
+  const confirmar = useConfirmar();
   const [notas, setNotas] = useState<{ id: string; tipo: 'acuerdo' | 'meta'; texto: string; createdBy: string | null; createdAt: number }[] | null>(null);
   useEffect(() => {
     api.notasConsejero().then((r) => setNotas(r.notas)).catch(() => setNotas([]));
   }, []);
 
+  // Siempre se pregunta antes: un dedazo no puede borrar un acuerdo o una meta.
   const borrar = async (id: string) => {
-    setNotas((l) => l?.filter((n) => n.id !== id) ?? l);
+    const n = notas?.find((x) => x.id === id);
+    const ok = await confirmar({
+      titulo: n?.tipo === 'meta' ? '¿Olvidar esta meta?' : '¿Olvidar este acuerdo?',
+      detalle: `«${n?.texto ?? ''}» se borra para siempre y el consejero deja de tenerlo en cuenta.`,
+      destructivo: true,
+    });
+    if (ok !== true) return;
+    setNotas((l) => l?.filter((x) => x.id !== id) ?? l);
     await api.borrarNotaConsejero(id).catch((e) => avisar(e instanceof Error ? e.message : 'No se pudo borrar'));
   };
 
