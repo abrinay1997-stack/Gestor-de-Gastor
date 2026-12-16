@@ -21,6 +21,7 @@ import { formatMonto } from '@shared/money';
 import { TxType, type Transaction } from '@shared/types';
 import { Ficha, Hoja, Icono, Tarjeta } from '../ui/base.tsx';
 import { cn } from '../../lib/utils.ts';
+import { MontoAnimado } from '../ui/numero.tsx';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const conSigno = (minor: number, moneda: string) =>
@@ -38,7 +39,7 @@ const esMesActual = (mes: string) => mes === claveMes(Date.now());
 
 /** Una fila etiqueta → valor, el ladrillo de todas las tarjetas de acá. */
 function Fila({ etiqueta, valor, detalle, color, fuerte }: {
-  etiqueta: string; valor: string; detalle?: string; color?: string; fuerte?: boolean;
+  etiqueta: string; valor: React.ReactNode; detalle?: string; color?: string; fuerte?: boolean;
 }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-2.5">
@@ -179,9 +180,9 @@ export function TarjetaResultados({ mes, movs }: { mes: string; movs: Transactio
               </div>
 
               <div className="mt-2 divide-y divide-[var(--borde)]">
-                <Fila etiqueta="Entró" valor={formatMonto(r.ingresoMinor, moneda)} />
-                <Fila etiqueta="Gastos fijos" valor={formatMonto(r.gastoFijoMinor, moneda)} />
-                <Fila etiqueta="Gastos variables" valor={formatMonto(r.gastoVariableMinor, moneda)} />
+                <Fila etiqueta="Entró" valor={<MontoAnimado minor={r.ingresoMinor} moneda={moneda} />} />
+                <Fila etiqueta="Gastos fijos" valor={<MontoAnimado minor={r.gastoFijoMinor} moneda={moneda} />} />
+                <Fila etiqueta="Gastos variables" valor={<MontoAnimado minor={r.gastoVariableMinor} moneda={moneda} />} />
                 <Fila
                   etiqueta="Quedó"
                   valor={conSigno(r.resultadoMinor, moneda)}
@@ -192,10 +193,10 @@ export function TarjetaResultados({ mes, movs }: { mes: string; movs: Transactio
                 {/* Las cuentas son de los dos: lo que un negocio pierde lo
                     pone la casa, y lo que gana se lo da. */}
                 {negocio && r.resultadoMinor < 0 && (
-                  <Fila etiqueta="La casa le puso" valor={formatMonto(-r.resultadoMinor, moneda)} />
+                  <Fila etiqueta="La casa le puso" valor={<MontoAnimado minor={-r.resultadoMinor} moneda={moneda} />} />
                 )}
                 {negocio && r.resultadoMinor > 0 && (
-                  <Fila etiqueta="Le dio a la casa" valor={formatMonto(r.resultadoMinor, moneda)} />
+                  <Fila etiqueta="Le dio a la casa" valor={<MontoAnimado minor={r.resultadoMinor} moneda={moneda} />} />
                 )}
               </div>
 
@@ -228,9 +229,9 @@ export function TarjetaBalance({ fecha }: { fecha: number }) {
     <Tarjeta>
       <h2 className="t-seccion font-semibold txt mb-1">Lo que tienen y lo que deben</h2>
       <div className="divide-y divide-[var(--borde)]">
-        <Fila etiqueta="Efectivo y bancos" valor={formatMonto(b.disponibleMinor, moneda)} />
-        <Fila etiqueta="Ahorros" valor={formatMonto(b.ahorroMinor, moneda)} />
-        <Fila etiqueta="Les deben" valor={formatMonto(b.lesDebenMinor, moneda)} />
+        <Fila etiqueta="Efectivo y bancos" valor={<MontoAnimado minor={b.disponibleMinor} moneda={moneda} />} />
+        <Fila etiqueta="Ahorros" valor={<MontoAnimado minor={b.ahorroMinor} moneda={moneda} />} />
+        <Fila etiqueta="Les deben" valor={<MontoAnimado minor={b.lesDebenMinor} moneda={moneda} />} />
         {b.lesDeben.map((x) => (
           <Fila key={x.account.id} etiqueta={`· ${x.account.name}`} valor={formatMonto(x.saldoMinor, moneda)} />
         ))}
@@ -242,7 +243,7 @@ export function TarjetaBalance({ fecha }: { fecha: number }) {
         {b.deben.map((x) => (
           <Fila key={x.account.id} etiqueta={`· ${x.account.name}`} valor={formatMonto(x.saldoMinor, moneda)} />
         ))}
-        <Fila etiqueta="Patrimonio" valor={formatMonto(b.patrimonioMinor, moneda)} fuerte />
+        <Fila etiqueta="Patrimonio" valor={<MontoAnimado minor={b.patrimonioMinor} moneda={moneda} />} fuerte />
       </div>
     </Tarjeta>
   );
@@ -299,12 +300,12 @@ function Cierre({ mes }: { mes: string }) {
       <Tarjeta>
         <h2 className="t-seccion font-semibold txt mb-1">Resumen</h2>
         <div className="divide-y divide-[var(--borde)]">
-          <Fila etiqueta="Empezaron con" valor={formatMonto(c.inicioMinor, moneda)} />
+          <Fila etiqueta="Empezaron con" valor={<MontoAnimado minor={c.inicioMinor} moneda={moneda} />} />
           <Fila etiqueta="Entró" valor={`+${formatMonto(r.ingresoMinor, moneda)}`} color="text-marca-600 dark:text-marca-500" />
           <Fila etiqueta="Salió" valor={`−${formatMonto(r.gastoMinor, moneda)}`} />
           <Fila etiqueta="Correcciones de saldo" valor={conSigno(c.conciliacionMinor, moneda)} />
           {c.otrosMinor !== 0 && <Fila etiqueta="Cuentas archivadas" valor={conSigno(c.otrosMinor, moneda)} />}
-          <Fila etiqueta="Terminaron con" valor={formatMonto(c.finMinor, moneda)} fuerte />
+          <Fila etiqueta="Terminaron con" valor={<MontoAnimado minor={c.finMinor} moneda={moneda} />} fuerte />
           <Fila etiqueta="Creció" valor={conSigno(c.cambioMinor, moneda)} color={colorDe(c.cambioMinor)} fuerte />
         </div>
       </Tarjeta>
@@ -325,7 +326,7 @@ function Cierre({ mes }: { mes: string }) {
                     ? `${x.category.name} · ${entities.find((e) => e.id === x.category?.entityId)?.name ?? ''}`
                     : x.category.name)
                   : 'Sin categoría'}
-                valor={formatMonto(x.totalMinor, moneda)}
+                valor={<MontoAnimado minor={x.totalMinor} moneda={moneda} />}
                 detalle={r.gastoMinor > 0 ? pct(x.totalMinor / r.gastoMinor) : undefined}
               />
             ))}

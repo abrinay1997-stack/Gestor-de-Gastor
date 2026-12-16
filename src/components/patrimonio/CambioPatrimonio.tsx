@@ -19,6 +19,7 @@ import { decimalesDe, formatMonto } from '@shared/money';
 import { describirPeriodo, periodoMes, type Periodo } from '@shared/periodo';
 import { Avatar, Tarjeta } from '../ui/base.tsx';
 import { cn } from '../../lib/utils.ts';
+import { MontoAnimado } from '../ui/numero.tsx';
 
 /** El cambio del período, o null si no tiene sentido (la vida entera). */
 export function useCambioPatrimonio(periodo: Periodo): CambioPatrimonio | null {
@@ -55,7 +56,7 @@ export function LineaCambioPatrimonio({ periodo }: { periodo: Periodo }) {
       )}>
         {conSigno(c.cambioMinor, moneda)}
       </span>
-      {' '}{enElPeriodo(periodo)} · desde {formatMonto(c.inicioMinor, moneda)}
+      {' '}{enElPeriodo(periodo)} · desde <MontoAnimado minor={c.inicioMinor} moneda={moneda} />
     </p>
   );
 }
@@ -93,7 +94,7 @@ export function TarjetaPatrimonio({ periodo }: { periodo: Periodo }) {
         {conSigno(c.cambioMinor, moneda)}
       </p>
       <p className="t-nota txt-3 tabular mt-0.5">
-        De {formatMonto(c.inicioMinor, moneda)} a {formatMonto(c.finMinor, moneda)}, entre los dos
+        De <MontoAnimado minor={c.inicioMinor} moneda={moneda} /> a <MontoAnimado minor={c.finMinor} moneda={moneda} />, entre los dos
       </p>
 
       {/* Por qué no es igual al balance del mes. */}

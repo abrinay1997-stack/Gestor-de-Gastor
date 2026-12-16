@@ -231,7 +231,12 @@ export function AppLayout({ solapa, alCambiar, alAgregar, children }: {
           </div>
         </div>
 
-        {children}
+        {/* Cada pantalla entra con un fundido corto al cambiar de solapa. El
+            consejero sin desplazamiento: su caja de texto es fija abajo, y
+            un transform en el padre la haría saltar mientras dura. */}
+        <div key={solapa} className={solapa === 'consejero' ? 'pagina-funde' : 'pagina-entra'}>
+          {children}
+        </div>
       </main>
 
       {/* Boton flotante, solo en celular.

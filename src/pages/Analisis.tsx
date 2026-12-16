@@ -28,6 +28,7 @@ import {
   BotonCierre, TarjetaBalance, TarjetaIndicadores, TarjetaResultados,
 } from '../components/estadisticas/Contable.tsx';
 import { decimalesDe } from '@shared/money';
+import { MontoAnimado } from '../components/ui/numero.tsx';
 
 /**
  * Recharts entrega el valor como number | string | array, asi que se
@@ -40,7 +41,7 @@ const formatearEje = (v: unknown, moneda: string, decimales: number): string => 
 
 export function Analisis({ alVerMovimiento, alVerConsejero }: {
   alVerMovimiento: (tx: Transaction) => void;
-  alVerConsejero: () => void;
+  alVerConsejero: (pregunta?: string) => void;
 }) {
   const {
     transactions: todos, categories, categoriasTodas, entities, entidadActiva, members,
@@ -157,7 +158,7 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
         etiquetaMes={periodo.tipo === 'mes' ? 'El mes' : 'El período'} />
 
       {pestana === 'mes' && (
-        <>
+        <div key="mes" className="pagina-entra space-y-3">
           <TarjetaPatrimonio periodo={periodo} />
           {!hayDatos ? (
         <Tarjeta>
@@ -173,7 +174,7 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
             <Tarjeta className="p-4">
               <p className="t-nota txt-2 mb-1">Entró</p>
               <p className="t-monto font-semibold tabular text-marca-600 dark:text-marca-500">
-                {formatMonto(resumen.ingresoMinor, moneda, { compacto: true })}
+                <MontoAnimado minor={resumen.ingresoMinor} moneda={moneda} compacto />
               </p>
             </Tarjeta>
             <Tarjeta className="p-4">
@@ -181,7 +182,7 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
               {/* Neutro, no rojo. Gastar no es un problema: es para lo que esta
                   la plata. El rojo se guarda para lo que si lo es. */}
               <p className="t-monto font-semibold tabular txt">
-                {formatMonto(resumen.gastoMinor, moneda, { compacto: true })}
+                <MontoAnimado minor={resumen.gastoMinor} moneda={moneda} compacto />
               </p>
             </Tarjeta>
           </div>
@@ -221,7 +222,7 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
                   <div key={d.nombre} className="flex items-center gap-2.5 t-fila">
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: d.color }} />
                     <span className="flex-1 txt-2 truncate">{d.nombre}</span>
-                    <span className="tabular txt shrink-0">{formatMonto(d.minor, moneda)}</span>
+                    <span className="tabular txt shrink-0"><MontoAnimado minor={d.minor} moneda={moneda} /></span>
                     <span className="tabular txt-3 t-nota w-10 text-right shrink-0">
                       {resumen.gastoMinor > 0 ? Math.round((d.minor / resumen.gastoMinor) * 100) : 0}%
                     </span>
@@ -232,11 +233,11 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
           )}
             </>
           )}
-        </>
+        </div>
       )}
 
       {pestana === 'economias' && (
-        <>
+        <div key="economias" className="pagina-entra space-y-3">
           {periodo.tipo === 'mes' && entidadActiva === null && <TarjetaResultados mes={mes} movs={todos} />}
       {periodo.tipo !== 'mes' && porEntidad.length > 1 && (
         <Tarjeta>
@@ -262,7 +263,7 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
                   't-fila font-semibold tabular shrink-0',
                   r.resultadoMinor < 0 ? 'text-red-500' : 'text-marca-600 dark:text-marca-500',
                 )}>
-                  {r.resultadoMinor > 0 ? '+' : ''}{formatMonto(r.resultadoMinor, moneda)}
+                  {r.resultadoMinor > 0 ? '+' : ''}<MontoAnimado minor={r.resultadoMinor} moneda={moneda} />
                 </p>
               </div>
             ))}
@@ -305,11 +306,11 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
           />
         </Tarjeta>
           )}
-        </>
+        </div>
       )}
 
       {pestana === 'patrimonio' && (
-        <>
+        <div key="patrimonio" className="pagina-entra space-y-3">
           <TarjetaBalance fecha={periodo.hasta} />
           <GraficoPatrimonio />
           {/* Balance mensual: barras que cruzan el cero, verde arriba y rojo
@@ -427,7 +428,7 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
               </ResponsiveContainer>
             </div>
           </Tarjeta>
-        </>
+        </div>
       )}
 
       {periodo.tipo === 'mes' && <BotonCierre mes={mes} />}

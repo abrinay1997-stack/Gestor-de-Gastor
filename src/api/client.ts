@@ -248,8 +248,9 @@ export const api = {
 
   /** "Ya me pagaron": crea el movimiento ahora, sin esperar a la fecha. */
   // --- el consejero ---
-  consejoSemana: () =>
-    get<{ texto: string | null; clave: string }>(`/api/consejo/semana?offset=${new Date().getTimezoneOffset()}`),
+  consejoSemana: (nuevo = false) =>
+    get<{ consejos: { titulo: string; texto: string; accion: string }[]; clave: string }>(
+      `/api/consejo/semana?offset=${new Date().getTimezoneOffset()}${nuevo ? '&nuevo=1' : ''}`),
   consejoCierre: (mes: string) =>
     get<{ texto: string | null }>(`/api/consejo/cierre/${mes}?offset=${new Date().getTimezoneOffset()}`),
   notasConsejero: () =>

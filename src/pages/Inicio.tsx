@@ -27,6 +27,7 @@ import { SelectorPeriodo } from '../components/ui/periodo.tsx';
 import { cn } from '../lib/utils.ts';
 import { TarjetaHabituales } from '../components/habituales/TarjetaHabituales.tsx';
 import { LineaCambioPatrimonio } from '../components/patrimonio/CambioPatrimonio.tsx';
+import { MontoAnimado } from '../components/ui/numero.tsx';
 
 export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
   alVerMovimiento: (tx: Transaction) => void;
@@ -106,7 +107,7 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
             't-monto font-semibold tabular tracking-tight',
             resumen.flujoMinor < 0 ? 'text-red-500' : 'txt',
           )}>
-            {formatMonto(resumen.flujoMinor, moneda)}
+            <MontoAnimado minor={resumen.flujoMinor} moneda={moneda} />
           </p>
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -114,13 +115,13 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
             <div className="flex items-center gap-1.5 t-nota txt-3 mb-0.5">
               <Icono nombre="arrow-up-right" size={13} /> Entró
             </div>
-            <p className="t-seccion font-semibold tabular txt">{formatMonto(resumen.ingresoMinor, moneda)}</p>
+            <p className="t-seccion font-semibold tabular txt"><MontoAnimado minor={resumen.ingresoMinor} moneda={moneda} /></p>
           </div>
           <div className="superficie-2 rounded-2xl p-3">
             <div className="flex items-center gap-1.5 t-nota txt-3 mb-0.5">
               <Icono nombre="arrow-down-left" size={13} /> Salió
             </div>
-            <p className="t-seccion font-semibold tabular txt">{formatMonto(resumen.gastoMinor, moneda)}</p>
+            <p className="t-seccion font-semibold tabular txt"><MontoAnimado minor={resumen.gastoMinor} moneda={moneda} /></p>
           </div>
         </div>
       </Tarjeta>
@@ -185,7 +186,7 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
                     't-nota tabular',
                     ratio > 1 ? 'text-red-500 font-semibold' : ratio > 0.8 ? 'text-amber-500' : 'txt-2',
                   )}>
-                    {formatMonto(gastadoMinor, moneda, { compacto: true })} / {formatMonto(budget.amountMinor, moneda, { compacto: true })}
+                    <MontoAnimado minor={gastadoMinor} moneda={moneda} compacto /> / <MontoAnimado minor={budget.amountMinor} moneda={moneda} compacto />
                   </span>
                 </div>
                 <Barra ratio={ratio} color={cat?.color ?? '#10b981'} alerta fina />
@@ -206,7 +207,7 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
               <div className="flex-1 min-w-0">
                 <div className="flex items-baseline justify-between mb-1.5">
                   <span className="t-fila font-medium txt truncate">{category?.name ?? 'Sin categoría'}</span>
-                  <span className="t-fila tabular txt shrink-0 ml-2">{formatMonto(totalMinor, moneda)}</span>
+                  <span className="t-fila tabular txt shrink-0 ml-2"><MontoAnimado minor={totalMinor} moneda={moneda} /></span>
                 </div>
                 <Barra
                   ratio={resumen.gastoMinor > 0 ? totalMinor / resumen.gastoMinor : 0}
@@ -332,7 +333,7 @@ export function HeroPatrimonio({ montoMinor, moneda, pie, extra, accion, alineac
               y competía con el número que está justo debajo. */}
           <h2 className="t-nota font-medium txt-3 mb-0.5">Patrimonio</h2>
           <p className="t-cifra font-bold tabular tracking-tight txt">
-            {formatMonto(montoMinor, moneda)}
+            <MontoAnimado minor={montoMinor} moneda={moneda} />
           </p>
           {pie && <p className="t-nota txt-3 mt-1.5">{pie}</p>}
         </div>
@@ -533,7 +534,7 @@ function ListaPersonas({ filas, totalMinor, meId, moneda }: {
                 {member.id === meId && <span className="txt-3 font-normal"> (tú)</span>}
               </span>
               <span className={'t-fila font-semibold tabular txt shrink-0 ml-2'}>
-                {formatMonto(montoMinor, moneda)}
+                <MontoAnimado minor={montoMinor} moneda={moneda} />
               </span>
             </div>
             <Barra ratio={totalMinor > 0 ? montoMinor / totalMinor : 0} color={member.color} fina />

@@ -70,7 +70,12 @@ const SUGERENCIAS = [
   '¿El negocio está dando o lo estamos financiando?',
 ];
 
-export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transaction) => void }) {
+export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
+  alVerMovimiento: (tx: Transaction) => void;
+  /** Una pregunta que llega armada (por ejemplo, «Aplicar» en un consejo). */
+  inicial?: string | null;
+  alUsarInicial?: () => void;
+}) {
   const { avisar } = useStore();
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   /** La conversación en curso: se guarda sola después de cada respuesta. */
@@ -179,6 +184,18 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
     ro.observe(el);
     return () => ro.disconnect();
   }, [disponible]);
+
+  // La pregunta que llega armada se manda sola, una vez, apenas se sabe que
+  // el consejero está disponible.
+  const inicialUsada = useRef(false);
+  useEffect(() => {
+    if (!disponible || !inicial || inicialUsada.current) return;
+    inicialUsada.current = true;
+    alUsarInicial?.();
+    void enviar(inicial);
+    // enviar cambia en cada render; lo que importa es que llegó la pregunta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disponible, inicial]);
 
   /** Cortar la respuesta a mitad de camino. Lo escrito hasta ahi se queda. */
   function cortar() {
