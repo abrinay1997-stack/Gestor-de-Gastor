@@ -102,11 +102,23 @@ export function Selector({
 
 // --- contenedores --------------------------------------------------------
 
+/**
+ * Cuál adorno le toca a cada tarjeta en los temas de temporada (el emoji de
+ * la esquina y el filo rojo o verde). Va rotando a medida que se crean, así
+ * dos tarjetas seguidas no llevan el mismo. Fuera de temporada no se ve.
+ */
+let siguienteAdorno = 0;
+
 export function Tarjeta({ className, children, onClick }: {
   className?: string; children: ReactNode; onClick?: () => void;
 }) {
+  const [adorno] = useState(() => siguienteAdorno++ % 6);
   return (
-    <div className={cn('superficie borde border rounded-3xl p-5 shadow-[var(--shadow-tarjeta)]', className)} onClick={onClick}>
+    <div
+      className={cn('tarjeta superficie borde border rounded-3xl p-5 shadow-[var(--shadow-tarjeta)]', className)}
+      data-adorno={adorno}
+      onClick={onClick}
+    >
       {children}
     </div>
   );

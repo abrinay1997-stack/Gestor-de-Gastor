@@ -17,14 +17,14 @@ export function temaEfectivo(elegido: Tema, ahora: Date = new Date()): Tema {
 }
 
 /**
- * Lo estampa en <html>. Los temas de temporada son oscuros por debajo
- * (data-tema="oscuro", así heredan todos los ajustes del modo oscuro) y
- * cambian la paleta con data-temporada.
+ * Lo estampa en <html>. Los temas de temporada son claros por debajo
+ * (data-tema="claro", así heredan todos los ajustes del modo claro) y
+ * cambian la paleta y los adornos con data-temporada.
  */
 export function aplicarTema(tema: Tema): void {
   const raiz = document.documentElement;
   const temporada = tema === 'navidad' ? 'navidad' : null;
-  const base = temporada ? 'oscuro' : tema;
+  const base = temporada ? 'claro' : tema;
   if (base === 'auto') raiz.removeAttribute('data-tema');
   else raiz.setAttribute('data-tema', base);
   if (temporada) raiz.setAttribute('data-temporada', temporada);
@@ -34,7 +34,7 @@ export function aplicarTema(tema: Tema): void {
   raiz.style.colorScheme = base === 'auto' ? 'light dark' : base === 'oscuro' ? 'dark' : 'light';
   // La barra de estado del teléfono sigue al tema. En automático cada <meta>
   // vuelve a su media query; con un tema fijo, las dos dicen lo mismo.
-  const fondoOscuro = temporada === 'navidad' ? '#06120c' : '#000000';
+  const fondoClaro = temporada === 'navidad' ? '#fbf3ea' : '#f2f2f7';
   document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
     const original = m.dataset.original ?? m.media;
     m.dataset.original = original;
@@ -42,7 +42,7 @@ export function aplicarTema(tema: Tema): void {
       m.media = original;
       m.content = original.includes('dark') ? '#000000' : '#f2f2f7';
     } else {
-      m.content = base === 'oscuro' ? fondoOscuro : '#f2f2f7';
+      m.content = base === 'oscuro' ? '#000000' : fondoClaro;
     }
   });
 }
