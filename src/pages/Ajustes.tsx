@@ -1622,13 +1622,6 @@ function exportarCsv(
 
 const ICONO_TEMA: Record<Tema, string> = { auto: 'sun-moon', claro: 'sun', oscuro: 'moon', navidad: 'tree-pine' };
 
-const DETALLE_TEMA: Record<Tema, string> = {
-  auto: 'Sigue al teléfono',
-  claro: 'Siempre claro',
-  oscuro: 'Siempre oscuro',
-  navidad: 'Solo del 24 de diciembre al 1 de enero',
-};
-
 /**
  * Los temas. Se toca uno y la app cambia al instante; se guarda en tu perfil,
  * no en el teléfono, así que cada uno tiene el suyo y te sigue a donde entres.
@@ -1680,10 +1673,7 @@ function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => vo
               {t === 'navidad'
                 ? <span className="w-[19px] text-center text-[17px] leading-none shrink-0" aria-hidden>🎄</span>
                 : <Icono nombre={ICONO_TEMA[t]} size={19} className="txt-2 shrink-0" />}
-              <span className="flex-1 min-w-0">
-                <span className="block t-fila font-medium txt">{TEMA_LABEL[t]}</span>
-                <span className="block t-nota txt-3">{DETALLE_TEMA[t]}</span>
-              </span>
+              <span className="flex-1 min-w-0 t-fila font-medium txt">{TEMA_LABEL[t]}</span>
               {elegido === t && <Icono nombre="check" size={18} className="text-marca-600 dark:text-marca-500 shrink-0" />}
             </button>
           ))}
