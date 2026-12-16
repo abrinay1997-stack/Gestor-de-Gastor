@@ -1,6 +1,24 @@
 # Plan: conectar otras IA a Economy por MCP
 
-Estado: **plan, sin construir.** Nada de esto está en producción todavía.
+Estado: **construido** (worker/mcp/, migración 0019). Cómo conectarlo:
+Ajustes → Conexiones de IA muestra la dirección (`https://<dominio>/mcp`); en
+Claude se agrega como conector personalizado, se inicia sesión en Economy y se
+aprueba con los permisos elegidos.
+
+Diferencias con el plan original:
+
+- Borrar un movimiento lo borra como en la app (la app no tiene papelera de
+  movimientos). La copia completa queda en la bitácora.
+- «Desmarcar un pago habitual» borra un movimiento, así que va con los
+  permisos sensibles.
+- `registrar_lote` acepta hasta 5 por llamada, por el límite de consultas por
+  pedido de Cloudflare.
+- Los cambios «propuestos» con aprobación en la app no están: hoy las
+  herramientas sensibles piden a la IA que confirme con la persona antes.
+- Cambiar la contraseña desconecta las IA de esa persona.
+
+Pruebas: `scripts/prueba-mcp.mjs` (protocolo, OAuth y herramientas) y
+`scripts/prueba-mcp-navegador.mjs` (la aprobación en Chromium).
 
 ## Qué se busca
 

@@ -21,6 +21,9 @@ import * as plan from './routes/plan.ts';
 import * as jarTransfers from './routes/jarTransfers.ts';
 import * as recurring from './routes/recurring.ts';
 import * as tx from './routes/transactions.ts';
+import * as conexiones from './routes/conexiones.ts';
+import * as oauth from './mcp/oauth.ts';
+import { manejarMcp } from './mcp/servidor.ts';
 import { correrPagosHabituales } from './cron.ts';
 import { barrerPapelera } from './papelera-vieja.ts';
 
@@ -70,6 +73,9 @@ const RUTAS: Record<string, Partial<Record<string, Handler>>> = {
   '/api/plan/objetivo': { PUT: plan.guardarObjetivo },
   '/api/plan/generar': { POST: plan.generar },
   '/api/plan/traspaso': { POST: plan.marcarTraspaso },
+  // Conexiones de otras IA por MCP. Ver worker/mcp/.
+  '/api/mcp/conexiones': { GET: conexiones.listar },
+  '/api/mcp/bitacora': { GET: conexiones.bitacora },
 };
 
 /** Rutas con un id al final: /api/algo/:id */
@@ -78,6 +84,7 @@ const RUTAS_CON_ID: { prefijo: string; metodos: Partial<Record<string, HandlerCo
   // de recurring mas abajo.
   { prefijo: '/api/consejo/cierre/', metodos: { GET: consejo.cierre } },
   { prefijo: '/api/plan/mision/', metodos: { PUT: plan.estadoMision } },
+  { prefijo: '/api/mcp/conexiones/', metodos: { DELETE: conexiones.desconectar } },
   { prefijo: '/api/consejo/notas/', metodos: { DELETE: consejo.borrarNota } },
   {
     prefijo: '/api/consejo/conversaciones/',
@@ -132,6 +139,10 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
 
+    // MCP y su OAuth: las otras IA entran por aca. Ver worker/mcp/.
+    const mcp = await manejarMcpYOAuth(req, env, url);
+    if (mcp) return mcp;
+
     // Todo lo que no sea /api lo sirve el frontend compilado.
     if (!url.pathname.startsWith('/api/')) {
       return env.ASSETS.fetch(req);
@@ -146,6 +157,27 @@ export default {
     }
   },
 };
+
+async function manejarMcpYOAuth(req: Request, env: Env, url: URL): Promise<Response | null> {
+  const p = url.pathname;
+  const esMcp = p === '/mcp';
+  const esOAuth = p.startsWith('/oauth/') || p.startsWith('/.well-known/oauth-');
+  if (!esMcp && !esOAuth) return null;
+
+  if (req.method === 'OPTIONS') return oauth.preflight();
+  try {
+    if (esMcp) return await manejarMcp(req, env);
+    if (p.startsWith('/.well-known/oauth-protected-resource')) return oauth.metadatosRecurso(url.origin);
+    if (p.startsWith('/.well-known/oauth-authorization-server')) return oauth.metadatosServidor(url.origin);
+    if (p === '/oauth/register' && req.method === 'POST') return await oauth.registrar(req, env);
+    if (p === '/oauth/authorize') return await oauth.autorizar(req, env);
+    if (p === '/oauth/token') return await oauth.token(req, env);
+  } catch (e) {
+    console.error('Error en MCP/OAuth', e);
+    return oauth.conCors(error('Algo salió mal de nuestro lado', 500));
+  }
+  return oauth.conCors(error('Ruta no encontrada', 404));
+}
 
 async function manejarApi(req: Request, env: Env, url: URL): Promise<Response> {
   const { pathname } = url;

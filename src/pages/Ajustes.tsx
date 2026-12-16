@@ -23,10 +23,11 @@ import {
 import { SelectorEmoji } from '../components/ui/emoji.tsx';
 import { useConfirmar } from '../components/ui/confirmar.tsx';
 import { PagosHabituales } from './ajustes/PagosHabituales.tsx';
+import { ConexionesIA } from './ajustes/ConexionesIA.tsx';
 import { cn } from '../lib/utils.ts';
 
 type Hoja1 = null | 'invitar' | 'password' | 'presupuestos' | 'presupuesto' | 'movimientos'
-  | 'habituales' | 'categorias' | 'entidades' | 'perfil' | 'inicio' | 'papelera';
+  | 'habituales' | 'categorias' | 'entidades' | 'perfil' | 'inicio' | 'papelera' | 'ia';
 
 export function Ajustes({ alVerConsejero }: {
   /** El consejero no esta en la barra de abajo: se entra por aca. */
@@ -126,6 +127,12 @@ export function Ajustes({ alVerConsejero }: {
           detalle={enLaPapelera > 0 ? `${enLaPapelera} adentro` : 'Vacía'}
           alTocar={() => setHoja('papelera')}
         />
+        <Opcion
+          icono="plug"
+          titulo="Conexiones de IA"
+          detalle="Claude y otras por MCP"
+          alTocar={() => setHoja('ia')}
+        />
         <Opcion icono="grip-vertical" titulo="Ordenar el inicio" alTocar={() => setHoja('inicio')} />
         <Opcion icono="grip-vertical" titulo="Ordenar movimientos" alTocar={() => setHoja('movimientos')} />
         <Opcion icono="lock" titulo="Cambiar contraseña" alTocar={() => setHoja('password')} />
@@ -176,6 +183,7 @@ export function Ajustes({ alVerConsejero }: {
       <HojaEntidades abierta={hoja === 'entidades'} alCerrar={() => setHoja(null)} />
       <HojaPapelera abierta={hoja === 'papelera'} alCerrar={() => setHoja(null)} />
       <HojaCategorias abierta={hoja === 'categorias'} alCerrar={() => setHoja(null)} />
+      <ConexionesIA abierta={hoja === 'ia'} alCerrar={() => setHoja(null)} />
     </div>
   );
 }

@@ -36,6 +36,9 @@ self.addEventListener('fetch', (e) => {
 
   // La API y el WebSocket siempre van a la red, sin excepcion.
   if (url.pathname.startsWith('/api/')) return;
+  // La aprobacion de otras IA (OAuth) y MCP tampoco: si una de esas
+  // navegaciones se guardara como '/', sin señal se abriria esa pagina.
+  if (/^\/(oauth\/|mcp$|\.well-known\/)/.test(url.pathname)) return;
   if (e.request.method !== 'GET') return;
   if (url.origin !== self.location.origin) return;
 

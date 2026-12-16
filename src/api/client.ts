@@ -102,6 +102,16 @@ interface ConImputaciones {
  * de la contraseña. En el alta de la pareja, eso significa el email de ella,
  * no el de quien esta invitando.
  */
+/** Una IA conectada por MCP. Ver worker/routes/conexiones.ts. */
+export interface ConexionIA {
+  id: string; nombre: string; permisos: string[]; persona: string; memberId: string;
+  creada: number; usadaUltimaVez: number | null; cambios: number;
+}
+export interface EntradaBitacora {
+  id: string; herramienta: string; escritura: boolean; argumentos: string | null;
+  ok: boolean; detalle: string | null; fecha: number; ia: string | null; persona: string | null;
+}
+
 export const api = {
   estado: () => get<{ instalado: boolean }>('/api/status'),
 
@@ -263,6 +273,9 @@ export const api = {
 
   /** "Ya me pagaron": crea el movimiento ahora, sin esperar a la fecha. */
   // --- el consejero ---
+  conexionesIA: () => get<{ conexiones: ConexionIA[] }>('/api/mcp/conexiones'),
+  bitacoraIA: () => get<{ entradas: EntradaBitacora[] }>('/api/mcp/bitacora'),
+  desconectarIA: (id: string) => del<{ ok: true }>(`/api/mcp/conexiones/${id}`),
   plan: (mes: string) => get<PlanDelMes>(`/api/plan?mes=${mes}`),
   conciliar: (mes: string) => post<PlanDelMes>('/api/plan/conciliar', { mes }),
   guardarObjetivo: (d: { mes: string; tipo: string; detalle: string | null; metaMinor: number | null }) =>

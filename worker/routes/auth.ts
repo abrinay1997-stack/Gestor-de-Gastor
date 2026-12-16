@@ -200,6 +200,12 @@ export async function cambiarPassword(req: Request, env: Env, sesion: Sesion): P
     // Se cierran las demas sesiones: si la contraseña cambio, lo que estaba
     // abierto en otro lado deja de valer.
     env.DB.prepare('DELETE FROM session WHERE member_id = ?1').bind(sesion.memberId),
+    // Y las IA conectadas a su nombre, que son otra forma de entrar.
+    env.DB.prepare(
+      'DELETE FROM mcp_token WHERE conexion_id IN (SELECT id FROM mcp_conexion WHERE member_id = ?1)',
+    ).bind(sesion.memberId),
+    env.DB.prepare('UPDATE mcp_conexion SET revoked_at = ?1 WHERE member_id = ?2 AND revoked_at IS NULL')
+      .bind(Date.now(), sesion.memberId),
   ]);
 
   const token = await crearSesion(env, sesion.memberId, req.headers.get('User-Agent'));
