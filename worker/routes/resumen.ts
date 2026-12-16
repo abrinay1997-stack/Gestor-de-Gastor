@@ -135,7 +135,25 @@ export async function resumenDelHogar(
 
   const yo = snap.members.find((m) => m.id === memberId);
 
+  // El objetivo del mes y sus misiones (ver routes/plan.ts), para que el
+  // consejero los tenga presentes en cada respuesta.
+  const objetivo = await env.DB.prepare(
+    'SELECT tipo, detalle, meta_minor FROM objetivo_mes WHERE household_id = ?1 AND mes = ?2',
+  ).bind(householdId, mes).first<{ tipo: string; detalle: string | null; meta_minor: number | null }>();
+  const conciliado = await env.DB.prepare(
+    'SELECT MAX(created_at) AS f FROM conciliacion WHERE household_id = ?1 AND mes = ?2',
+  ).bind(householdId, mes).first<{ f: number | null }>();
+  const { results: misiones } = await env.DB.prepare(
+    `SELECT titulo, tipo, meta_minor, estado FROM mision
+     WHERE household_id = ?1 AND mes = ?2 AND estado != 'descartada'`,
+  ).bind(householdId, mes).all<{ titulo: string; tipo: string; meta_minor: number | null; estado: string }>();
+
   return {
+    objetivoDelMes: objetivo ? {
+      tipo: objetivo.tipo, enSusPalabras: objetivo.detalle, metaMinor: objetivo.meta_minor,
+      conciliadoEl: conciliado?.f ? fecha(conciliado.f) : null,
+      misiones: misiones.map((m) => ({ titulo: m.titulo, tipo: m.tipo, metaMinor: m.meta_minor, estado: m.estado })),
+    } : { conciliadoEl: conciliado?.f ? fecha(conciliado.f) : null, nota: 'Todavía no eligieron objetivo este mes.' },
     // Sin la hora: este JSON va al final del system marcado para cache, y un
     // milisegundo distinto en cada pedido hacia que nunca se leyera de cache.
     hoy: fecha(ahora),

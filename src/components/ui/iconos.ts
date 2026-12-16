@@ -12,7 +12,7 @@
  */
 
 import {
-  Activity, Apple, RefreshCw, Archive, ArrowDownLeft, ArrowLeft, ArrowLeftRight,
+  Activity, Apple, ArrowRight, RefreshCw, Archive, ArrowDownLeft, ArrowLeft, ArrowLeftRight,
   ArrowUp, ArrowUpRight, Baby, Backpack, Banknote, Bed, Beer, Bell, Bike, Book,
   BookOpen, Brain, Briefcase, Building2, Bus, Cake, Calculator, Calendar,
   CalendarDays, Camera, Car, CarTaxiFront, Carrot, Cat, ChartColumn,
@@ -335,6 +335,7 @@ export const ICONOS: Record<string, LucideIcon> = {
   'wine': Wine,
   'wrench': Wrench,
   'x': X,
+  'arrow-right': ArrowRight,
   'refresh-cw': RefreshCw,
   'zap': Zap,
 };

@@ -171,6 +171,11 @@ Esto es lo que existe, entero:
   quedo, margen, y en un negocio cuanto le puso la casa o cuanto le dio), «Lo
   que tienen y lo que deben», gasto por categoria, balance mes a mes y la
   comparativa entre las dos personas.
+- OBJETIVO DEL MES (arriba en Jarras). Tres pasos: conciliar (confirman que
+  registraron todo y que cuadra con el banco), elegir el objetivo del mes y
+  pedirte el plan: traspasos entre jarras con su boton Aplicar y misiones con
+  avance. Sin conciliacion no hay plan. Lo tienes en objetivoDelMes: tenlo en
+  cuenta al aconsejar, y si no concilian, sugiereselo.
 - EL CONSEJERO EN EL INICIO. Una tarjeta con el consejo de la semana (lo
   escribes tu) y los avisos (jarras en rojo, pagos pendientes, gasto fuera de
   lo normal, posibles duplicados, fechas raras, plata cruzada entre economias,
@@ -822,7 +827,7 @@ interface Proveedor {
  * Si la primera falla antes de escribir nada, se sigue con la siguiente: así
  * el consejero no se cae si Meta rechaza algo o no está disponible.
  */
-function proveedoresDe(env: Env): Proveedor[] {
+export function proveedoresDe(env: Env): Proveedor[] {
   const lista: Proveedor[] = [];
   if (env.MODEL_API_KEY) {
     lista.push({
@@ -848,7 +853,7 @@ function proveedoresDe(env: Env): Proveedor[] {
 }
 
 /** El system: instrucciones fijas y, al final y en cache, los números de hoy. */
-function sistemaPara(resumen: Record<string, unknown>, esMeta = false): Anthropic.TextBlockParam[] {
+export function sistemaPara(resumen: Record<string, unknown>, esMeta = false): Anthropic.TextBlockParam[] {
   return [
     { type: 'text', text: INSTRUCCIONES },
     {
@@ -862,7 +867,7 @@ function sistemaPara(resumen: Record<string, unknown>, esMeta = false): Anthropi
   ];
 }
 
-const offsetDe = (v: unknown) => {
+export const offsetDe = (v: unknown) => {
   const n = Number(v);
   return Number.isFinite(n) && Math.abs(n) <= 14 * 60 ? Math.round(n) : 0;
 };

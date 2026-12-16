@@ -19,6 +19,26 @@
     <meta name="robots" content="noindex, nofollow" />
   </head>
   <body>
+    <!-- Pantalla de entrada: el icono mientras carga, y se va con un fundido
+         cuando la app ya tiene sus datos (ver src/lib/entrada.ts). -->
+    <div id="entrada" aria-hidden="true">
+      <img src="/icono.svg" alt="" width="84" height="84" />
+      <span>Economy</span>
+    </div>
+    <style>
+      #entrada { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 14px; background: #f2f2f7;
+        font: 600 17px/1 -apple-system, system-ui, sans-serif; color: #1c1c1e; letter-spacing: -0.01em;
+        transition: opacity .5s cubic-bezier(.22,1,.36,1), transform .5s cubic-bezier(.22,1,.36,1); }
+      #entrada img { border-radius: 22%; box-shadow: 0 10px 30px rgb(4 120 87 / .25);
+        animation: entrada-icono .7s cubic-bezier(.34,1.56,.64,1) both; }
+      #entrada span { animation: entrada-texto .6s .15s cubic-bezier(.22,1,.36,1) both; }
+      #entrada.fuera { opacity: 0; transform: scale(1.04); pointer-events: none; }
+      @keyframes entrada-icono { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+      @keyframes entrada-texto { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+      @media (prefers-color-scheme: dark) { #entrada { background: #000; color: #f2f2f7; } }
+      @media (prefers-reduced-motion: reduce) { #entrada, #entrada * { animation: none !important; transition: none !important; } }
+    </style>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -17,6 +17,7 @@ import * as entities from './routes/entities.ts';
 import * as papelera from './routes/papelera.ts';
 import * as resumen from './routes/resumen.ts';
 import * as consejo from './routes/consejo.ts';
+import * as plan from './routes/plan.ts';
 import * as jarTransfers from './routes/jarTransfers.ts';
 import * as recurring from './routes/recurring.ts';
 import * as tx from './routes/transactions.ts';
@@ -64,6 +65,11 @@ const RUTAS: Record<string, Partial<Record<string, Handler>>> = {
   '/api/consejo/notas': { GET: consejo.notas },
   '/api/consejo/conversaciones': { GET: consejo.conversaciones },
   '/api/avisos/descartar': { POST: consejo.descartarAviso },
+  '/api/plan': { GET: plan.traer },
+  '/api/plan/conciliar': { POST: plan.conciliar },
+  '/api/plan/objetivo': { PUT: plan.guardarObjetivo },
+  '/api/plan/generar': { POST: plan.generar },
+  '/api/plan/traspaso': { POST: plan.marcarTraspaso },
 };
 
 /** Rutas con un id al final: /api/algo/:id */
@@ -71,6 +77,7 @@ const RUTAS_CON_ID: { prefijo: string; metodos: Partial<Record<string, HandlerCo
   // Antes que el generico de /api/transactions/, por la misma razon que los
   // de recurring mas abajo.
   { prefijo: '/api/consejo/cierre/', metodos: { GET: consejo.cierre } },
+  { prefijo: '/api/plan/mision/', metodos: { PUT: plan.estadoMision } },
   { prefijo: '/api/consejo/notas/', metodos: { DELETE: consejo.borrarNota } },
   {
     prefijo: '/api/consejo/conversaciones/',

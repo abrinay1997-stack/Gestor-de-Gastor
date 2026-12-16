@@ -64,6 +64,21 @@ const put = <T>(ruta: string, body: unknown) =>
   pedir<T>(ruta, { method: 'PUT', body: JSON.stringify(body) });
 const del = <T>(ruta: string) => pedir<T>(ruta, { method: 'DELETE' });
 
+/** El objetivo del mes: conciliación, objetivo, plan y misiones. Ver worker/routes/plan.ts. */
+export interface PlanDelMes {
+  mes: string;
+  conciliacion: { id: string; memberId: string; fecha: number; movimientosDespues: number } | null;
+  objetivo: { tipo: string; detalle: string | null; metaMinor: number | null; memberId: string; planEn: number | null } | null;
+  plan: {
+    resumen: string;
+    traspasos: { desdeId: string; haciaId: string; montoMinor: number; motivo: string; aplicado: boolean }[];
+  } | null;
+  misiones: {
+    id: string; titulo: string; detalle: string | null; tipo: string;
+    categoryId: string | null; jarId: string | null; metaMinor: number | null; estado: string;
+  }[];
+}
+
 /** Saldos recalculados que el servidor devuelve junto a cada mutacion. */
 interface ConSaldos {
   accounts: Account[];
@@ -248,6 +263,16 @@ export const api = {
 
   /** "Ya me pagaron": crea el movimiento ahora, sin esperar a la fecha. */
   // --- el consejero ---
+  plan: (mes: string) => get<PlanDelMes>(`/api/plan?mes=${mes}`),
+  conciliar: (mes: string) => post<PlanDelMes>('/api/plan/conciliar', { mes }),
+  guardarObjetivo: (d: { mes: string; tipo: string; detalle: string | null; metaMinor: number | null }) =>
+    put<PlanDelMes>('/api/plan/objetivo', d),
+  generarPlan: (mes: string) =>
+    post<PlanDelMes>('/api/plan/generar', { mes, offset: new Date().getTimezoneOffset() }),
+  marcarTraspasoPlan: (mes: string, indice: number) =>
+    post<PlanDelMes>('/api/plan/traspaso', { mes, indice }),
+  estadoMision: (id: string, estado: 'activa' | 'cumplida' | 'descartada') =>
+    put<PlanDelMes>(`/api/plan/mision/${id}`, { estado }),
   consejoSemana: (nuevo = false) =>
     get<{ consejos: { titulo: string; texto: string; accion: string }[]; clave: string }>(
       `/api/consejo/semana?offset=${new Date().getTimezoneOffset()}${nuevo ? '&nuevo=1' : ''}`),

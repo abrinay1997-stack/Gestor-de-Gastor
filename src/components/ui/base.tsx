@@ -244,7 +244,7 @@ export function Barra({ ratio, color = '#10b981', alerta = false, fina = false }
       fina ? 'h-1' : 'h-2 shadow-[inset_0_1px_2px_rgb(0_0_0/0.08)]',
     )}>
       <div
-        className="h-full rounded-full transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)]"
+        className="h-full rounded-full transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"
         style={{
           width: `${lista ? pct : 0}%`,
           background: fondo,

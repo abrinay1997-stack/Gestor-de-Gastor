@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { terminarEntrada } from './lib/entrada.ts';
 import { useStore } from './store/store.tsx';
 import { AppLayout, type Solapa } from './components/layout/AppLayout.tsx';
 import { CargaRapida } from './components/transactions/CargaRapida.tsx';
@@ -34,6 +35,9 @@ export default function App() {
   const [viendo, setViendo] = useState<Transaction | null>(null);
   /** Lo que un consejo manda a preguntar al abrir el consejero. */
   const [preguntaConsejero, setPreguntaConsejero] = useState<string | null>(null);
+
+  // La pantalla de entrada se va cuando ya hay algo que mostrar.
+  useEffect(() => { if (!cargando) terminarEntrada(); }, [cargando]);
 
   if (cargando) {
     return (

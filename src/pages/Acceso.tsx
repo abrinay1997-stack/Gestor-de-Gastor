@@ -5,7 +5,7 @@
 
 import { useState } from 'react';
 import { useStore } from '../store/store.tsx';
-import { Boton, Campo, Icono } from '../components/ui/base.tsx';
+import { Boton, Campo } from '../components/ui/base.tsx';
 import { MIN_PASSWORD } from '@shared/kdf';
 
 export function Acceso() {
@@ -20,9 +20,7 @@ function Marco({ titulo, subtitulo, children }: {
     <div className="min-h-dvh flex flex-col items-center justify-center p-6 safe-top safe-bottom">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center text-center mb-8">
-          <div className="w-16 h-16 bg-marca-600 text-white border border-white/15 rounded-3xl flex items-center justify-center mb-5 shadow-xl shadow-marca-600/30">
-            <Icono nombre="wallet" size={30} />
-          </div>
+          <img src="/icono.svg" alt="" width={64} height={64} className="w-16 h-16 rounded-[22%] mb-5 shadow-xl shadow-marca-600/30" />
           <h1 className="t-seccion font-semibold txt tracking-tight text-balance mb-2">{titulo}</h1>
           <p className="t-fila txt-2 leading-relaxed">{subtitulo}</p>
         </div>
