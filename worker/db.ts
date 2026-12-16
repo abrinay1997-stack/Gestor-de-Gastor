@@ -20,7 +20,7 @@ import type {
   JarAporte, JarTransfer, Member, Recurring,
   Snapshot, Transaction,
 } from '../shared/types.ts';
-import { DURACIONES, SECCIONES_INICIO, SECCIONES_MOVIMIENTOS, TEMAS, type Duracion } from '../shared/types.ts';
+import { DURACIONES, SECCIONES_INICIO, SECCIONES_MOVIMIENTOS, TEMAS_ELEGIBLES, type Duracion } from '../shared/types.ts';
 import type { AccountCategory, Tema, TxType } from '../shared/types.ts';
 import { calcularJarras } from '../shared/domain.ts';
 import { FRECUENCIAS, type Frecuencia } from '../shared/recurrencia.ts';
@@ -191,7 +191,7 @@ export const aMember = (f: Fila): Member => ({
   emoji: str(f.emoji),
   homeLayout: aSecciones(f.home_layout, SECCIONES_INICIO),
   movesLayout: aSecciones(f.moves_layout, SECCIONES_MOVIMIENTOS),
-  theme: TEMAS.includes(f.theme as Tema) ? (f.theme as Tema) : 'auto',
+  theme: (TEMAS_ELEGIBLES as readonly string[]).includes(f.theme as string) ? (f.theme as Tema) : 'auto',
   photo: str(f.photo),
   createdAt: int(f.created_at),
 });

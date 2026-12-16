@@ -112,7 +112,29 @@ export interface EntradaBitacora {
   ok: boolean; detalle: string | null; fecha: number; ia: string | null; persona: string | null;
 }
 
+/** Lo del aniversario que ve quien pregunta. Ver worker/routes/aniversario.ts. */
+export interface Aniversario {
+  mes: string;
+  esAprobador: boolean;
+  apodo: string | null;
+  otros: string[];
+  mensaje: string | null;
+  respaldo: boolean;
+  borrador: { texto: string } | null;
+  fotoMes: string | null;
+  fotosDisponibles: boolean;
+}
+
 export const api = {
+  aniversario: () => get<Aniversario>('/api/aniversario'),
+  aprobarAniversario: (texto: string, mes: string) =>
+    post<{ ok: true }>('/api/aniversario/mensaje', { texto, mes }),
+  /** La foto va como archivo, no como JSON. */
+  subirFotoAniversario: (foto: Blob, mes: string) =>
+    pedir<{ ok: true; mes: string }>(`/api/aniversario/foto?mes=${encodeURIComponent(mes)}`, {
+      method: 'POST', body: foto, headers: { 'Content-Type': foto.type || 'image/jpeg' },
+    }),
+
   estado: () => get<{ instalado: boolean }>('/api/status'),
 
   setup: async (d: {

@@ -1,0 +1,198 @@
+/* ==========================================================================
+   Tema de aniversario
+   --------------------------------------------------------------------------
+   El 23 de cada mes, todo el día (hora de Panamá; ver src/temas/registro.ts).
+   Manda sobre el navideño. Por debajo es el tema claro: rosado, rojo de rosa
+   y vino. Las tarjetas usan los mismos data-borde y data-emoji que el
+   navideño, pero con corazones y rosas. Caen pétalos detrás de todo.
+   ========================================================================== */
+:root[data-temporada='aniversario'] {
+  --rosa: #c2185b;
+  --rojo-rosa: #b3122e;
+  --vino: #6b1430;
+  --rubor: #f4c6d0;
+  --oro-rosa: #c9897a;
+  --fondo: #4a0d1e;
+  --superficie: #fffafb;
+  --superficie-2: #fbecef;
+  --borde: #efcfd7;
+  --texto: #3a0f1d;
+  --texto-2: #6b2a3d;
+  --texto-3: #7a4555;
+  --tinte-tinta: #3a0f1d;
+}
+
+:root[data-temporada='aniversario'] .tarjeta {
+  position: relative;
+  border: 5px solid transparent;
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.8) inset,
+    0 10px 24px -14px rgb(140 20 60 / 0.45);
+  isolation: isolate;
+  background:
+    linear-gradient(var(--superficie), var(--superficie)) padding-box,
+    var(--textura) border-box;
+}
+:root[data-temporada='aniversario'] .tarjeta:not([data-borde]) {
+  border: 1px solid var(--borde);
+  background: var(--superficie);
+}
+/* 0: cinta de raso, de rosa a vino. */
+:root[data-temporada='aniversario'] .tarjeta[data-borde='0'] {
+  --textura: linear-gradient(135deg, #e0467a, var(--rojo-rosa) 45%, var(--vino));
+}
+/* 1 y 5: corazones enteros alrededor (los dibuja <BordeCorazones> en
+   base.tsx sobre una banda de rubor de 14px). */
+:root[data-temporada='aniversario'] .tarjeta:is([data-borde='1'], [data-borde='5']) {
+  border-width: 14px;
+  --textura: linear-gradient(#fbd3dc, #fbd3dc);
+}
+:root[data-temporada='aniversario'] .corazones {
+  position: absolute;
+  top: -14px;
+  left: -14px;
+  z-index: 1;
+  pointer-events: none;
+  overflow: visible;
+  fill: var(--rojo-rosa);
+}
+/* 2: rayas de caramelo rosa. */
+:root[data-temporada='aniversario'] .tarjeta[data-borde='2'] {
+  --textura: repeating-linear-gradient(-45deg, var(--rosa) 0 6px, #fde4ea 6px 12px);
+}
+/* 3: rubor liso. */
+:root[data-temporada='aniversario'] .tarjeta[data-borde='3'] {
+  --textura: linear-gradient(var(--rubor), var(--rubor));
+}
+/* 4: oro rosa. */
+:root[data-temporada='aniversario'] .tarjeta[data-borde='4'] {
+  --textura: linear-gradient(135deg, #e8b4a6, var(--oro-rosa) 40%, #f3d3c8 60%, #b06f60);
+}
+/* 6: lunares de rosa sobre rubor. */
+:root[data-temporada='aniversario'] .tarjeta[data-borde='6'] {
+  --textura:
+    radial-gradient(circle at 4px 4px, var(--rojo-rosa) 2px, transparent 2.5px) 0 0 / 9px 9px,
+    linear-gradient(#fde4ea, #fde4ea);
+}
+
+/* El emoji de las principales, ladeado sobre la esquina. */
+:root[data-temporada='aniversario'] .tarjeta[data-emoji]::after {
+  position: absolute;
+  top: -12px;
+  right: 16px;
+  font-size: 26px;
+  line-height: 1;
+  transform: rotate(14deg);
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.2));
+  pointer-events: none;
+  z-index: 2;
+}
+:root[data-temporada='aniversario'] .tarjeta[data-emoji='0']::after { content: '🌹'; }
+:root[data-temporada='aniversario'] .tarjeta[data-emoji='1']::after { content: '💕'; right: auto; left: 16px; transform: rotate(-12deg); }
+:root[data-temporada='aniversario'] .tarjeta[data-emoji='2']::after { content: '💌'; }
+:root[data-temporada='aniversario'] .tarjeta[data-emoji='3']::after { content: '❤️'; right: auto; left: 18px; transform: rotate(-10deg); font-size: 24px; }
+:root[data-temporada='aniversario'] .tarjeta[data-emoji='4']::after { content: '🥂'; transform: rotate(18deg); }
+:root[data-temporada='aniversario'] .tarjeta[data-emoji='5']::after { content: '🌷'; right: auto; left: 16px; transform: rotate(-14deg); }
+:root[data-temporada='aniversario'] .tarjeta[data-emoji='6']::after { content: '💞'; transform: rotate(-16deg); }
+:root[data-temporada='aniversario'] .tarjeta[data-emoji='7']::after { content: '💐'; right: auto; left: 16px; }
+:root[data-temporada='aniversario'] .tarjeta[data-emoji='8']::after { content: '✨'; transform: rotate(10deg); }
+:root[data-temporada='aniversario'] .tarjeta[data-emoji='9']::after { content: '💖'; right: auto; left: 18px; transform: rotate(-8deg); }
+
+/* La tarjeta del aniversario en Inicio: la foto llega al borde. */
+:root[data-temporada='aniversario'] .tarjeta-aniversario img {
+  border-radius: 0;
+}
+
+/* La barra de abajo: una rosa en la esquina. */
+:root[data-temporada='aniversario'] .barra-flotante::after {
+  content: '🌹';
+  position: absolute;
+  top: -14px;
+  left: 14px;
+  font-size: 22px;
+  transform: rotate(-16deg);
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.2));
+  pointer-events: none;
+}
+
+/* Franja de corazones arriba de todo. */
+:root[data-temporada='aniversario'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: calc(env(safe-area-inset-top, 0px) + 6px);
+  z-index: 40;
+  pointer-events: none;
+  background: linear-gradient(90deg, #b06f60, #f3d3c8, var(--oro-rosa), #f3d3c8, #b06f60);
+}
+
+/* Pétalos y corazones que caen detrás de las pastillas. Igual que la nieve:
+   una capa que se mueve con transform, 600px más alta que la pantalla (múltiplo
+   del mosaico), y arranca a los 5 segundos con un fundido. */
+:root[data-temporada='aniversario'] body::before {
+  content: '';
+  position: fixed;
+  inset: -600px 0 0 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='300'%3E%3Cg fill='%23d9416f' fill-opacity='.45'%3E%3Cpath d='M40 52 33 45a4 4 0 0 1 7-4.5 4 4 0 0 1 7 4.5z'/%3E%3Cpath d='M180 140l-9-9a5.2 5.2 0 0 1 9-5.8 5.2 5.2 0 0 1 9 5.8z'/%3E%3C/g%3E%3Cg fill='%23e8899f' fill-opacity='.55'%3E%3Cellipse cx='100' cy='230' rx='6' ry='3.4' transform='rotate(35 100 230)'/%3E%3Cellipse cx='215' cy='275' rx='5' ry='3' transform='rotate(-25 215 275)'/%3E%3Cellipse cx='130' cy='30' rx='5.5' ry='3' transform='rotate(60 130 30)'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cg fill='%23c2185b' fill-opacity='.3'%3E%3Cpath d='M30 160l-6-6a3.5 3.5 0 0 1 6-4 3.5 3.5 0 0 1 6 4z'/%3E%3C/g%3E%3Cg fill='%23f0a3b5' fill-opacity='.6'%3E%3Cellipse cx='150' cy='80' rx='4.5' ry='2.6' transform='rotate(-40 150 80)'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 240px 300px, 200px 200px;
+  animation:
+    nieve-aparece 3s ease 5s forwards,
+    nieve 50s linear 5s infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-temporada='aniversario'] body::before { animation: none; opacity: 1; }
+}
+
+
+/* Fondo rojo vino y todo lo demás claro: lo que va directo sobre el fondo
+   (el mes, los títulos de las listas) se escribe en rosa claro, y adentro de
+   cada superficie vuelven los textos vino de siempre. */
+:root[data-temporada='aniversario'] main {
+  --texto: #fff1f4;
+  --texto-2: #f6d3db;
+  --texto-3: #e9b7c3;
+}
+:root[data-temporada='aniversario'] :is(.tarjeta, .superficie, .superficie-2, .barra-vidrio, .barra-flotante, [role='dialog']) {
+  --texto: #3a0f1d;
+  --texto-2: #6b2a3d;
+  --texto-3: #7a4555;
+}
+
+/* La tarjeta chica de Ajustes que abre la nota: oro rosa con letra vino. */
+.tarjeta-nota {
+  background: linear-gradient(120deg, #f3d3c8, #e8b4a6 55%, #d99a8a);
+  color: #4a0d1e;
+  box-shadow: 0 8px 20px -12px rgb(0 0 0 / 0.6);
+}
+
+/* La nota del aniversario: sale al abrir la app el 23. */
+.nota-aniversario .nota-fondo {
+  background: rgb(30 2 10 / 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.nota-aniversario .nota-carta {
+  border: 4px solid transparent;
+  background:
+    linear-gradient(#fffafb, #fffafb) padding-box,
+    linear-gradient(135deg, #f3d3c8, #c9897a 40%, #f3d3c8 60%, #b06f60) border-box;
+  box-shadow: 0 30px 60px -20px rgb(0 0 0 / 0.7);
+  animation: nota-entra 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+.nota-aniversario .nota-carta img { border-radius: 24px 24px 0 0; }
+.nota-aniversario .nota-titulo { color: #9a5a4c; }
+.nota-aniversario .nota-apodo { color: #6b1430; }
+.nota-aniversario .nota-mensaje { color: #3a0f1d; }
+@keyframes nota-entra {
+  from { opacity: 0; transform: scale(0.9) translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nota-aniversario .nota-carta { animation: none; }
+}

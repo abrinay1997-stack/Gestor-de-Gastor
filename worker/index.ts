@@ -16,6 +16,7 @@ import * as adjustments from './routes/adjustments.ts';
 import * as entities from './routes/entities.ts';
 import * as papelera from './routes/papelera.ts';
 import * as resumen from './routes/resumen.ts';
+import * as aniversario from './routes/aniversario.ts';
 import * as consejo from './routes/consejo.ts';
 import * as plan from './routes/plan.ts';
 import * as jarTransfers from './routes/jarTransfers.ts';
@@ -26,7 +27,7 @@ import * as oauth from './mcp/oauth.ts';
 import { manejarMcp } from './mcp/servidor.ts';
 import { correrPagosHabituales } from './cron.ts';
 import { barrerPapelera } from './papelera-vieja.ts';
-import { rellenarCodigos } from './codigo.ts';
+import { rellenarCodigosConInforme } from './codigo.ts';
 
 export { HouseholdHub } from './hub.ts';
 
@@ -69,6 +70,9 @@ const RUTAS: Record<string, Partial<Record<string, Handler>>> = {
   '/api/consejo/notas': { GET: consejo.notas },
   '/api/consejo/conversaciones': { GET: consejo.conversaciones },
   '/api/avisos/descartar': { POST: consejo.descartarAviso },
+  '/api/aniversario': { GET: aniversario.traer },
+  '/api/aniversario/mensaje': { POST: aniversario.aprobar },
+  '/api/aniversario/foto': { POST: aniversario.subirFoto },
   '/api/plan': { GET: plan.traer },
   '/api/plan/conciliar': { POST: plan.conciliar },
   '/api/plan/objetivo': { PUT: plan.guardarObjetivo },
@@ -84,6 +88,7 @@ const RUTAS_CON_ID: { prefijo: string; metodos: Partial<Record<string, HandlerCo
   // Antes que el generico de /api/transactions/, por la misma razon que los
   // de recurring mas abajo.
   { prefijo: '/api/consejo/cierre/', metodos: { GET: consejo.cierre } },
+  { prefijo: '/api/aniversario/foto/', metodos: { GET: aniversario.leerFoto } },
   { prefijo: '/api/plan/mision/', metodos: { PUT: plan.estadoMision } },
   { prefijo: '/api/mcp/conexiones/', metodos: { DELETE: conexiones.desconectar } },
   { prefijo: '/api/consejo/notas/', metodos: { DELETE: consejo.borrarNota } },
@@ -127,7 +132,14 @@ export default {
     );
 
     // Los movimientos que quedaron sin código.
-    ctx.waitUntil(rellenarCodigos(env).catch((e) => console.error('Fallo el relleno de códigos', e)));
+    ctx.waitUntil(rellenarCodigosConInforme(env));
+
+    // Del 18 al 22, el borrador del mensaje del aniversario de cada hogar.
+    ctx.waitUntil(
+      aniversario.generarBorradores(env)
+        .then((n) => { if (n > 0) console.log(`Aniversario: ${n} borrador(es)`); })
+        .catch((e) => console.error('Falló el borrador del aniversario', e)),
+    );
 
     // Y de paso se lleva lo que lleva 30 dias en la papelera. Va aparte para
     // que si uno falla el otro corra igual.

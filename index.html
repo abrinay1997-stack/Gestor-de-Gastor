@@ -9,6 +9,34 @@
     <meta name="description" content="Economy: la plata de los dos, en tiempo real." />
     <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <!-- El tema, antes del primer pintado: el último que eligió esta persona
+         en este teléfono, o el de temporada si hoy toca (fechas de Panamá).
+         Repite en chiquito lo que hacen src/temas/registro.ts y aplicar.ts;
+         si cambian las fechas o los fondos, cambiar acá también. -->
+    <script>
+      (function () {
+        try {
+          var d = document.documentElement, pref = 'auto';
+          try { pref = JSON.parse(localStorage.getItem('economy:tema') || '{}').pref || 'auto'; } catch (e) {}
+          var p = {};
+          new Intl.DateTimeFormat('en-US', { timeZone: 'America/Panama', month: 'numeric', day: 'numeric' })
+            .formatToParts(new Date()).forEach(function (x) { p[x.type] = +x.value; });
+          if (pref === 'aniversario') pref = 'auto';
+          var t = p.day === 23 ? 'aniversario' : (p.month === 12 && p.day >= 24) ? 'navidad' : pref;
+          var temp = (t === 'navidad' || t === 'aniversario') ? t : null;
+          var base = temp ? 'claro' : t === 'auto'
+            ? (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro') : t;
+          var fondos = { claro: '#f2f2f7', oscuro: '#000000', navidad: '#f2dfe1', aniversario: '#4a0d1e' };
+          d.setAttribute('data-tema', base);
+          if (temp) d.setAttribute('data-temporada', temp);
+          d.style.colorScheme = base === 'oscuro' ? 'dark' : 'light';
+          d.style.setProperty('--fondo-entrada', fondos[temp || base]);
+          d.style.setProperty('--texto-entrada', (base === 'oscuro' || temp === 'aniversario') ? '#f2f2f7' : '#1c1c1e');
+          var metas = document.querySelectorAll('meta[name="theme-color"]');
+          for (var i = 0; i < metas.length; i++) metas[i].content = fondos[temp || base];
+        } catch (e) {}
+      })();
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icono.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icono-180.png" />
@@ -19,13 +47,6 @@
     <meta name="robots" content="noindex, nofollow" />
   </head>
   <body>
-    <!-- Los pelitos de la guirnalda de pino del tema navideño (ver index.css). -->
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-      <filter id="pelitos-pino" x="-10%" y="-10%" width="120%" height="120%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="ruido" />
-        <feDisplacementMap in="SourceGraphic" in2="ruido" scale="7" xChannelSelector="R" yChannelSelector="G" />
-      </filter>
-    </svg>
     <!-- Pantalla de entrada: el icono mientras carga, y se va con un fundido
          cuando la app ya tiene sus datos (ver src/lib/entrada.ts). -->
     <div id="entrada" aria-hidden="true">
@@ -34,8 +55,8 @@
     </div>
     <style>
       #entrada { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; gap: 14px; background: #f2f2f7;
-        font: 600 17px/1 -apple-system, system-ui, sans-serif; color: #1c1c1e; letter-spacing: -0.01em;
+        align-items: center; justify-content: center; gap: 14px; background: var(--fondo-entrada, #f2f2f7);
+        font: 600 17px/1 -apple-system, system-ui, sans-serif; color: var(--texto-entrada, #1c1c1e); letter-spacing: -0.01em;
         transition: opacity .5s cubic-bezier(.22,1,.36,1), transform .5s cubic-bezier(.22,1,.36,1); }
       #entrada img { border-radius: 22%; box-shadow: 0 10px 30px rgb(4 120 87 / .25);
         animation: entrada-icono .7s cubic-bezier(.34,1.56,.64,1) both; }
@@ -43,7 +64,6 @@
       #entrada.fuera { opacity: 0; transform: scale(1.04); pointer-events: none; }
       @keyframes entrada-icono { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
       @keyframes entrada-texto { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-      @media (prefers-color-scheme: dark) { #entrada { background: #000; color: #f2f2f7; } }
       @media (prefers-reduced-motion: reduce) { #entrada, #entrada * { animation: none !important; transition: none !important; } }
     </style>
     <div id="root"></div>

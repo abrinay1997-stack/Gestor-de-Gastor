@@ -499,14 +499,17 @@ export interface Recurring {
 // Personas y hogar
 // ---------------------------------------------------------------------------
 
-export const TEMAS = ['auto', 'claro', 'oscuro', 'navidad'] as const;
+export const TEMAS = ['auto', 'claro', 'oscuro', 'navidad', 'aniversario'] as const;
 export type Tema = (typeof TEMAS)[number];
+/** Los que una persona puede elegir. El aniversario no: se pone solo el 23. */
+export const TEMAS_ELEGIBLES = ['auto', 'claro', 'oscuro', 'navidad'] as const satisfies readonly Tema[];
 
 export const TEMA_LABEL: Record<Tema, string> = {
   auto: 'Automático',
   claro: 'Claro',
   oscuro: 'Oscuro',
   navidad: 'Navideño',
+  aniversario: 'Aniversario',
 };
 
 export interface Member {
@@ -618,6 +621,8 @@ export interface Snapshot {
 // ---------------------------------------------------------------------------
 
 export type LiveEvent =
+  /** Cambió algo compartido que no es plata (el aniversario): volver a pedirlo. */
+  | { kind: 'setting:upsert'; clave: 'aniversario'; by: string }
   | { kind: 'aviso:descartado'; clave: string; by: string }
   | { kind: 'adjustment:add'; adjustment: Adjustment; by: string }
   | { kind: 'tx:upsert'; tx: Transaction; by: string }

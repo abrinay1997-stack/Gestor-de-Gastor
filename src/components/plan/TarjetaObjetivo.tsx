@@ -137,7 +137,7 @@ export function TarjetaObjetivo() {
   // Mientras tanto, un esqueleto del mismo tamaño: así nada salta al llegar.
   if (!datos) {
     return (
-      <Tarjeta>
+      <Tarjeta borde={1}>
         <div className="h-5 w-44 rounded superficie-2 animate-pulse mb-4" />
         {[0, 1, 2].map((i) => (
           <div key={i} className="flex gap-3 mb-4 last:mb-0">
@@ -162,7 +162,7 @@ export function TarjetaObjetivo() {
       : `${obj?.emoji ?? ''} ${obj?.etiqueta ?? ''}${objetivo.metaMinor ? ` · ${formatMonto(objetivo.metaMinor, moneda)}` : ''}${plan ? '' : ' · falta el plan'}`;
 
   return (
-    <Tarjeta principal>
+    <Tarjeta principal borde={1} emoji={1}>
       <button
         type="button"
         onClick={() => setAbierta((a) => !a)}

@@ -17,6 +17,7 @@ import { useStore } from '../../store/store.tsx';
 import { cn } from '../../lib/utils.ts';
 import { Avatar, Icono } from '../ui/base.tsx';
 import { PastillaEntidad } from '../ui/entidad.tsx';
+import { PopAniversario } from '../aniversario/Aniversario.tsx';
 
 export type Solapa =
   | 'inicio' | 'cuentas' | 'jarras' | 'movimientos' | 'analisis' | 'consejero' | 'ajustes';
@@ -244,6 +245,9 @@ export function AppLayout({ solapa, alCambiar, alAgregar, children }: {
           {children}
         </div>
       </main>
+
+      {/* El 23: la nota del aniversario, al abrir la app. */}
+      <PopAniversario />
 
       {/* Boton flotante, solo en celular.
           Justo encima de la barra, no flotando en el medio: a 128px del piso

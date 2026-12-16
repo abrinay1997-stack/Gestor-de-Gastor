@@ -33,6 +33,14 @@ binding = "DB"
 database_name = "gastos-db"
 database_id = "be1786d4-004b-46cc-b406-405a993b01c4"
 
+# Bucket PRIVADO de R2 para las fotos del aniversario. Sin acceso público y
+# sin dominio r2.dev: las fotos solo salen por /api/aniversario/foto, con la
+# sesión del hogar. Hay que crearlo antes de publicar:
+#   npx wrangler r2 bucket create economy-fotos-privadas
+[[r2_buckets]]
+binding = "FOTOS_PRIVADAS"
+bucket_name = "economy-fotos-privadas"
+
 # Un Durable Object por hogar: mantiene los WebSockets y reparte
 # cada cambio a los dos telefonos al instante.
 [[durable_objects.bindings]]

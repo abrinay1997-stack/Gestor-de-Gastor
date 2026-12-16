@@ -4,6 +4,7 @@
  */
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { TarjetaNota } from '../components/aniversario/Aniversario.tsx';
 import { useStore } from '../store/store.tsx';
 import { api } from '../api/client.ts';
 import type { Descarte } from '../api/client.ts';
@@ -12,7 +13,7 @@ import { claveMes, estadoPresupuestos, gastadoEnEvento } from '@shared/domain';
 import { MIN_PASSWORD } from '@shared/kdf';
 import {
   DURACIONES, DURACION_LABEL, SECCIONES_INICIO, SECCIONES_MOVIMIENTOS, SECCION_LABEL,
-  SECCION_MOVIMIENTOS_LABEL, TEMA_LABEL, TEMAS, TX_TYPE_LABEL, TxType,
+  SECCION_MOVIMIENTOS_LABEL, TEMA_LABEL, TX_TYPE_LABEL, TxType,
   type Budget, type Category, type Duracion, type Entity, type Tema, type Transaction,
 } from '@shared/types';
 import { fechaCorta } from '../lib/utils.ts';
@@ -25,7 +26,9 @@ import { useConfirmar } from '../components/ui/confirmar.tsx';
 import { PagosHabituales } from './ajustes/PagosHabituales.tsx';
 import { ConexionesIA } from './ajustes/ConexionesIA.tsx';
 import { cn } from '../lib/utils.ts';
-import { aplicarTema, temaEfectivo } from '../lib/tema.ts';
+import { aplicarTema } from '../temas/aplicar.ts';
+import { hoyEnPanama } from '../temas/fechas.ts';
+import { DEF, REGISTRO, explicacion, temaEfectivo } from '../temas/registro.ts';
 
 type Hoja1 = null | 'invitar' | 'password' | 'presupuestos' | 'presupuesto' | 'movimientos'
   | 'habituales' | 'categorias' | 'entidades' | 'perfil' | 'inicio' | 'papelera' | 'ia' | 'temas';
@@ -53,7 +56,7 @@ export function Ajustes() {
   return (
     <div className="space-y-4">
       {/* Perfil y hogar */}
-      <Tarjeta principal>
+      <Tarjeta principal borde={4} emoji={6}>
         <h2 className="t-seccion font-semibold txt mb-3.5">{household?.name ?? 'Nuestra casa'}</h2>
         <div className="space-y-2.5">
           {members.map((m) => (
@@ -83,16 +86,19 @@ export function Ajustes() {
         )}
       </Tarjeta>
 
+      {/* El 23: la nota del aniversario, para volver a verla. */}
+      <TarjetaNota />
+
       {/* Todo lo que no es el dia a dia vive aca, en una sola lista. Antes
           los presupuestos y los pagos habituales eran dos tarjetas abiertas
           que empujaban el resto de los ajustes fuera de la pantalla. */}
-      <Tarjeta className="p-0 overflow-hidden">
+      <Tarjeta borde={0} className="p-0 overflow-hidden">
         <Opcion
           icono="palette"
           titulo="Temas"
-          detalle={TEMA_LABEL[temaEfectivo(me?.theme ?? 'auto')]}
-          final={temaEfectivo(me?.theme ?? 'auto') === 'navidad'
-            ? <span className="text-[17px] leading-none shrink-0" aria-hidden>🎄</span>
+          detalle={explicacion(temaEfectivo(me?.theme ?? 'auto', hoyEnPanama()), hoyEnPanama())}
+          final={DEF[temaEfectivo(me?.theme ?? 'auto', hoyEnPanama()).tema].emoji
+            ? <span className="text-[17px] leading-none shrink-0" aria-hidden>{DEF[temaEfectivo(me?.theme ?? 'auto', hoyEnPanama()).tema].emoji}</span>
             : undefined}
           alTocar={() => setHoja('temas')}
         />
@@ -1620,15 +1626,13 @@ function exportarCsv(
   }
 }
 
-const ICONO_TEMA: Record<Tema, string> = { auto: 'sun-moon', claro: 'sun', oscuro: 'moon', navidad: 'tree-pine' };
-
 /**
  * Los temas. Se toca uno y la app cambia al instante; se guarda en tu perfil,
  * no en el teléfono, así que cada uno tiene el suyo y te sigue a donde entres.
  *
- * El navideño se pone solo del 24 al 31 de diciembre, encima de lo que hayan
- * elegido, y el 1 de enero vuelve lo de siempre. También se puede elegir a
- * mano.
+ * Los de temporada (navideño, aniversario) se ponen solos en sus fechas,
+ * encima de lo que hayan elegido, y no se apagan; fuera de fecha también se
+ * pueden elegir a mano. Ver src/temas/registro.ts.
  */
 function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => void }) {
   const { me, guardarPerfil, avisar } = useStore();
@@ -1641,12 +1645,12 @@ function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => vo
     const antes = elegido;
     setElegido(t);
     // Se ve ya, sin esperar al servidor.
-    aplicarTema(temaEfectivo(t));
+    aplicarTema(temaEfectivo(t, hoyEnPanama()).tema, t);
     try {
       await guardarPerfil({ theme: t });
     } catch (e) {
       setElegido(antes);
-      aplicarTema(temaEfectivo(antes));
+      aplicarTema(temaEfectivo(antes, hoyEnPanama()).tema, antes);
       avisar(e instanceof Error ? e.message : 'No se pudo cambiar el tema');
     }
   }
@@ -1655,7 +1659,7 @@ function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => vo
     <Hoja abierta={abierta} alCerrar={alCerrar} titulo="Temas">
       <div className="space-y-4">
         <div className="rounded-2xl superficie-2 overflow-hidden" role="radiogroup" aria-label="Tema">
-          {TEMAS.map((t) => (
+          {REGISTRO.filter((t) => !t.oculto).map(({ id: t, icono, emoji }) => (
             <button
               key={t}
               role="radio"
@@ -1663,9 +1667,9 @@ function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => vo
               onClick={() => void elegir(t)}
               className="w-full flex items-center gap-3 px-4 min-h-14 text-left border-b borde last:border-b-0 active:opacity-70 transition-opacity"
             >
-              {t === 'navidad'
-                ? <span className="w-[19px] text-center text-[17px] leading-none shrink-0" aria-hidden>🎄</span>
-                : <Icono nombre={ICONO_TEMA[t]} size={19} className="txt-2 shrink-0" />}
+              {emoji
+                ? <span className="w-[19px] text-center text-[17px] leading-none shrink-0" aria-hidden>{emoji}</span>
+                : <Icono nombre={icono} size={19} className="txt-2 shrink-0" />}
               <span className="flex-1 min-w-0 t-fila font-medium txt">{TEMA_LABEL[t]}</span>
               {elegido === t && <Icono nombre="check" size={18} className="text-marca-600 dark:text-marca-500 shrink-0" />}
             </button>
