@@ -54,7 +54,12 @@ export function SelectorPeriodo({ periodo, alCambiar }: {
 
   return (
     <>
-      {/* Una fila fina y no una barra de 40px.
+      {/* Delgada: del alto de la palabra del mes, con un par de píxeles.
+          Se veía como una barra gruesa de 44px. Lo que se toca sigue siendo
+          más alto que lo que se ve: el `before` de cada botón estira el área
+          8px arriba y abajo, hacia el espacio entre tarjetas.
+
+          Antes: una fila fina y no una barra de 40px.
           Con el patrimonio ya arriba de todo, esta era la unica fila que
           seguia empujando los numeros hacia abajo: dos botones grandes a los
           costados de un texto centrado, para algo que se toca de vez en
@@ -65,7 +70,7 @@ export function SelectorPeriodo({ periodo, alCambiar }: {
           onClick={() => movible && alCambiar(moverPeriodo(periodo, -1))}
           disabled={!movible}
           aria-label="Período anterior"
-          className="w-11 h-11 rounded-lg flex items-center justify-center txt-3 disabled:opacity-25 shrink-0 active:superficie-2 transition-colors"
+          className="relative w-11 h-6 rounded-md flex items-center justify-center txt-3 disabled:opacity-25 shrink-0 active:superficie-2 transition-colors before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']"
         >
           <Icono nombre="chevron-left" size={18} />
         </button>
@@ -74,9 +79,9 @@ export function SelectorPeriodo({ periodo, alCambiar }: {
             320px "Septiembre de 2026" empujaba la flecha fuera de pantalla. */}
         <button
           onClick={() => setAbierto(true)}
-          className="flex-1 min-w-0 min-h-11 rounded-lg flex items-center justify-center gap-1 px-2 active:superficie-2 transition-colors"
+          className="relative flex-1 min-w-0 h-6 rounded-md flex items-center justify-center gap-1 px-2 active:superficie-2 transition-colors before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']"
         >
-          <span className="t-fila font-semibold txt truncate">
+          <span className="t-fila font-semibold txt truncate leading-none">
             {mayusculaInicial(describirPeriodo(periodo))}
           </span>
           <Icono nombre="chevron-down" size={13} className="txt-3 shrink-0" />
@@ -86,7 +91,7 @@ export function SelectorPeriodo({ periodo, alCambiar }: {
           onClick={() => haySiguiente && alCambiar(moverPeriodo(periodo, 1))}
           disabled={!haySiguiente}
           aria-label="Período siguiente"
-          className="w-11 h-11 rounded-lg flex items-center justify-center txt-3 disabled:opacity-25 shrink-0 active:superficie-2 transition-colors"
+          className="relative w-11 h-6 rounded-md flex items-center justify-center txt-3 disabled:opacity-25 shrink-0 active:superficie-2 transition-colors before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']"
         >
           <Icono nombre="chevron-right" size={18} />
         </button>
