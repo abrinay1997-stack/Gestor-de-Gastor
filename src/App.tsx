@@ -107,13 +107,7 @@ export default function App() {
               <div className="w-7 h-7 rounded-full border-2 border-marca-500 border-t-transparent animate-spin" />
             </div>
           }>
-            <Analisis
-              alVerMovimiento={setViendo}
-              alVerConsejero={(pregunta?: string) => {
-                setPreguntaConsejero(pregunta ?? null);
-                setSolapa('consejero');
-              }}
-            />
+            <Analisis />
           </Suspense>
         )}
       </AppLayout>

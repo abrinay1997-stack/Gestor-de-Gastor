@@ -8,26 +8,21 @@
 
 import { useMemo, useState } from 'react';
 import {
-  Area, AreaChart, Bar, BarChart, Cell, Legend, Pie, PieChart,
+  Area, AreaChart, Bar, BarChart, Cell, Pie, PieChart,
   ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { useStore } from '../store/store.tsx';
-import type { Transaction } from '@shared/types';
 import { formatMonto } from '@shared/money';
 import {
   balancePorMes, claveMes, filtrarPorEntidad, porCategoria, porPersona,
-  resultadoPorEntidad, resumir, transaccionesDelMes,
+  resumir, transaccionesDelMes,
 } from '@shared/domain';
 import { dentroDe, periodoMes, type Periodo } from '@shared/periodo';
 import { cn, moverMes } from '../lib/utils.ts';
-import { Ficha, Tarjeta, Vacio } from '../components/ui/base.tsx';
+import { Tarjeta, Vacio } from '../components/ui/base.tsx';
 import { SelectorPeriodo } from '../components/ui/periodo.tsx';
-import { GraficoPatrimonio, TarjetaPatrimonio } from '../components/patrimonio/CambioPatrimonio.tsx';
-import { TarjetaConsejero } from '../components/consejero/TarjetaConsejero.tsx';
-import { TarjetaObjetivo } from '../components/plan/TarjetaObjetivo.tsx';
-import {
-  BotonCierre, TarjetaBalance, TarjetaIndicadores, TarjetaResultados,
-} from '../components/estadisticas/Contable.tsx';
+import { GraficoPatrimonio, TarjetaCadaUno } from '../components/patrimonio/CambioPatrimonio.tsx';
+import { BotonCierre, TarjetaComoVa, TarjetaEconomias } from '../components/estadisticas/Contable.tsx';
 import { decimalesDe } from '@shared/money';
 import { MontoAnimado } from '../components/ui/numero.tsx';
 
@@ -40,19 +35,15 @@ const formatearEje = (v: unknown, moneda: string, decimales: number): string => 
   return Number.isFinite(n) ? formatMonto(Math.round(n * 10 ** decimales), moneda) : '';
 };
 
-export function Analisis({ alVerMovimiento, alVerConsejero }: {
-  alVerMovimiento: (tx: Transaction) => void;
-  alVerConsejero: (pregunta?: string) => void;
-}) {
+export function Analisis() {
   const {
-    transactions: todos, categories, categoriasTodas, entities, entidadActiva, members,
+    transactions: todos, categories, categoriasTodas, entidadActiva, members,
     household,
   } = useStore();
   const moneda = household?.currency ?? 'USD';
   const decimales = decimalesDe(moneda);
 
   const [periodo, setPeriodo] = useState<Periodo>(() => periodoMes(Date.now()));
-  const [pestana, setPestana] = useState<Pestana>('mes');
 
   // Los dos graficos de abajo son mes a mes por definicion: no siguen al rango,
   // siguen al mes donde termina. Cortar una barra mensual por la mitad de un
@@ -118,12 +109,15 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
     const meses: string[] = [];
     for (let i = 11; i >= 0; i--) meses.push(moverMes(mes, -i));
 
-    return balancePorMes(transactions, meses).map(({ periodo, resumen: r, acumuladoMinor }) => ({
+    const filas = balancePorMes(transactions, meses).map(({ periodo, resumen: r, acumuladoMinor }) => ({
       mes: new Date(`${periodo}-02`).toLocaleDateString('es', { month: 'short' }),
       periodo,
       Balance: r.flujoMinor / 10 ** decimales,
       Acumulado: acumuladoMinor / 10 ** decimales,
     }));
+    // Los meses de antes de empezar a registrar son ceros que solo ocupan lugar.
+    const desde = filas.findIndex((f) => f.Balance !== 0);
+    return desde > 0 ? filas.slice(desde) : filas;
   }, [transactions, mes, decimales]);
 
   const mesesConDatos = balances.filter((b) => b.Balance !== 0).length;
@@ -134,34 +128,68 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
 
   const hayDatos = delMes.length > 0;
 
-  /**
-   * Ingresos menos gastos, por economia, en el mes que se esta mirando.
-   *
-   * Es la pregunta que la app no podia responder: no cuanto capital hay, sino
-   * si el negocio da. Solo aparece en la vista consolidada, porque dentro de
-   * una entidad ya lo dice el resumen de arriba.
-   */
-  const porEntidad = useMemo(() => {
-    if (entidadActiva !== null) return [];
-    const nombres = new Map(entities.map((e) => [e.id, e]));
-    return resultadoPorEntidad(todos.filter((t) => dentroDe(t.date, periodo)), categories)
-      .filter((r) => r.cantidad > 0)
-      .map((r) => ({ ...r, entidad: r.entityId ? nombres.get(r.entityId) : undefined }));
-  }, [entidadActiva, entities, todos, categories, periodo]);
+  // Las economías se comparan entre sí, así que van sin filtrar por la elegida.
+  const delMesTodas = useMemo(() => todos.filter((t) => dentroDe(t.date, periodo)), [todos, periodo]);
 
+  const tarjetaCategorias = torta.length > 0 && (
+    <Tarjeta>
+      <h2 className="t-seccion font-semibold txt mb-3.5">Gastos por categoría</h2>
+      <div className="h-56 relative">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={torta}
+              dataKey="valor"
+              nameKey="nombre"
+              innerRadius="58%"
+              outerRadius="82%"
+              paddingAngle={2}
+              strokeWidth={0}
+            >
+              {torta.map((d) => <Cell key={d.nombre} fill={d.color} />)}
+            </Pie>
+            <Tooltip formatter={(v) => formatearEje(v, moneda, decimales)} contentStyle={estiloTooltip} />
+          </PieChart>
+        </ResponsiveContainer>
+        {/* El total en el hueco: la torta se lee sola sin bajar a la lista. */}
+        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+          <span className="t-nota txt-3">Salió</span>
+          <span className="t-fila font-semibold tabular txt">
+            {formatMonto(resumen.gastoMinor, moneda, { compacto: true })}
+          </span>
+        </div>
+      </div>
+
+      <div className="space-y-2 mt-2">
+        {torta.map((d) => (
+          <div key={d.nombre} className="flex items-center gap-2.5 t-fila">
+            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: d.color }} />
+            <span className="flex-1 txt-2 truncate">{d.nombre}</span>
+            <span className="tabular txt shrink-0"><MontoAnimado minor={d.minor} moneda={moneda} /></span>
+            <span className="tabular txt-3 t-nota w-10 text-right shrink-0">
+              {resumen.gastoMinor > 0 ? Math.round((d.minor / resumen.gastoMinor) * 100) : 0}%
+            </span>
+          </div>
+        ))}
+      </div>
+    </Tarjeta>
+  );
+
+  // Promedios de los meses con movimientos, para leer el gráfico de seis meses.
+  const conMovs = tendencia.filter((t) => t.Ingresos > 0 || t.Gastos > 0);
+  const promedio = (k: 'Ingresos' | 'Gastos') =>
+    conMovs.length ? Math.round((conMovs.reduce((a, t) => a + t[k], 0) / conMovs.length) * 10 ** decimales) : 0;
+
+  /*
+   * Una sola página, ordenada por importancia: lo que entró y salió, en qué se
+   * fue, quién, cómo vienen los meses; después el detalle. El consejero y el
+   * objetivo del mes viven en la pantalla del consejero, no acá.
+   */
   return (
     <div className="space-y-3">
       <SelectorPeriodo periodo={periodo} alCambiar={setPeriodo} />
 
-      {/* Tres pestañas de carpeta: antes era una sola columna de doce
-          tarjetas. Al final, siempre, el cierre y el consejero. */}
-      <PestanasEstadisticas activa={pestana} alCambiar={setPestana}
-        etiquetaMes={periodo.tipo === 'mes' ? 'El mes' : 'El período'} />
-
-      {pestana === 'mes' && (
-        <div key="mes" className="pagina-entra space-y-3">
-          <TarjetaPatrimonio periodo={periodo} />
-          {!hayDatos ? (
+      {!hayDatos ? (
         <Tarjeta>
           <Vacio
             icono="chart-pie"
@@ -169,8 +197,8 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
             texto="Cuando registren movimientos vas a ver acá en qué se va la plata y cómo evoluciona mes a mes."
           />
         </Tarjeta>
-          ) : (
-            <>
+      ) : (
+        <>
           <div className="grid grid-cols-2 gap-3">
             <Tarjeta className="p-4">
               <p className="t-nota txt-2 mb-1">Entró</p>
@@ -187,92 +215,9 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
               </p>
             </Tarjeta>
           </div>
-              {periodo.tipo === 'mes' && <TarjetaIndicadores mes={mes} movs={transactions} />}
-          {torta.length > 0 && (
-            <Tarjeta>
-              <h2 className="t-seccion font-semibold txt mb-3.5">Gastos por categoría</h2>
-              <div className="h-56">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={torta}
-                      dataKey="valor"
-                      nameKey="nombre"
-                      innerRadius="52%"
-                      outerRadius="80%"
-                      paddingAngle={2}
-                      strokeWidth={0}
-                    >
-                      {torta.map((d) => <Cell key={d.nombre} fill={d.color} />)}
-                    </Pie>
-                    <Tooltip
-                      formatter={(v) => formatearEje(v, moneda, decimales)}
-                      contentStyle={{
-                        background: 'var(--superficie)',
-                        border: '1px solid var(--borde)',
-                        borderRadius: 12,
-                        color: 'var(--texto)',
-                      }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
 
-              <div className="space-y-2 mt-2">
-                {torta.map((d) => (
-                  <div key={d.nombre} className="flex items-center gap-2.5 t-fila">
-                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: d.color }} />
-                    <span className="flex-1 txt-2 truncate">{d.nombre}</span>
-                    <span className="tabular txt shrink-0"><MontoAnimado minor={d.minor} moneda={moneda} /></span>
-                    <span className="tabular txt-3 t-nota w-10 text-right shrink-0">
-                      {resumen.gastoMinor > 0 ? Math.round((d.minor / resumen.gastoMinor) * 100) : 0}%
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </Tarjeta>
-          )}
-            </>
-          )}
-        </div>
-      )}
+          {tarjetaCategorias}
 
-      {pestana === 'economias' && (
-        <div key="economias" className="pagina-entra space-y-3">
-          {periodo.tipo === 'mes' && entidadActiva === null && <TarjetaResultados mes={mes} movs={todos} />}
-      {periodo.tipo !== 'mes' && porEntidad.length > 1 && (
-        <Tarjeta>
-          <p className="t-nota txt-2 mb-3">Cómo viene cada economía</p>
-          <div className="space-y-2.5">
-            {porEntidad.map((r) => (
-              <div key={r.entityId ?? 'sin'} className="flex items-center gap-3">
-                <Ficha
-                  color={r.entidad?.color ?? '#64748b'}
-                  icono={r.entidad?.icon ?? 'circle-help'}
-                  size={36}
-                />
-                <div className="flex-1 min-w-0">
-                  <p className="t-fila font-medium txt truncate">
-                    {r.entidad?.name ?? 'Sin economía'}
-                  </p>
-                  <p className="t-nota txt-3 tabular">
-                    {formatMonto(r.ingresoMinor, moneda, { compacto: true })} entró ·{' '}
-                    {formatMonto(r.gastoMinor, moneda, { compacto: true })} salió
-                  </p>
-                </div>
-                <p className={cn(
-                  't-fila font-semibold tabular shrink-0',
-                  r.resultadoMinor < 0 ? 'text-red-500' : 'text-marca-600 dark:text-marca-500',
-                )}>
-                  {r.resultadoMinor > 0 ? '+' : ''}<MontoAnimado minor={r.resultadoMinor} moneda={moneda} />
-                </p>
-              </div>
-            ))}
-          </div>
-        </Tarjeta>
-      )}
-          {hayDatos && (
-            <>
           {members.length > 1 && (
             <Tarjeta>
               <h2 className="t-seccion font-semibold txt mb-3.5">Comparativa</h2>
@@ -296,180 +241,119 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
               </div>
             </Tarjeta>
           )}
-            </>
-          )}
-          {!hayDatos && entidadActiva !== null && (
-        <Tarjeta>
-          <Vacio
-            icono="chart-pie"
-            titulo="Sin datos en este período"
-            texto="Cuando registren movimientos vas a ver acá en qué se va la plata y cómo evoluciona mes a mes."
-          />
-        </Tarjeta>
-          )}
-        </div>
+        </>
       )}
 
-      {pestana === 'patrimonio' && (
-        <div key="patrimonio" className="pagina-entra space-y-3">
-          <TarjetaBalance fecha={periodo.hasta} />
-          <GraficoPatrimonio />
-          {/* Balance mensual: barras que cruzan el cero, verde arriba y rojo
-              abajo, con la linea del acumulado encima. */}
-          {mesesConDatos > 1 && (
-            <Tarjeta>
-              <h2 className="t-seccion font-semibold txt mb-1">Balance mes a mes</h2>
-              <p className="t-nota txt-3 mb-3">Último año. La línea es el acumulado.</p>
-              <div className="h-56">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={balances} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="gradAcum" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.28} />
-                        <stop offset="100%" stopColor="#3b82f6" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <XAxis
-                      dataKey="mes"
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fontSize: 10, fill: 'var(--texto-3)' }}
-                      interval={0}
-                    />
-                    <YAxis
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fontSize: 10, fill: 'var(--texto-3)' }}
-                      tickFormatter={(v: number) =>
-                        new Intl.NumberFormat('en-US', { notation: 'compact' }).format(v)}
-                    />
-                    {/* El cero es la referencia que separa un mes bueno de uno malo. */}
-                    <ReferenceLine y={0} stroke="var(--texto-3)" strokeWidth={1} />
-                    <Tooltip
-                      formatter={(v, n) => [formatearEje(v, moneda, decimales), String(n)]}
-                      contentStyle={{
-                        background: 'var(--superficie)',
-                        border: '1px solid var(--borde)',
-                        borderRadius: 12,
-                        color: 'var(--texto)',
-                      }}
-                      cursor={{ stroke: 'var(--borde)' }}
-                    />
-                    <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="Balance" radius={[4, 4, 0, 0]} maxBarSize={22}>
-                      {balances.map((b) => (
-                        <Cell key={b.periodo} fill={b.Balance >= 0 ? '#10b981' : '#ef4444'} />
-                      ))}
-                    </Bar>
-                    <Area
-                      type="monotone"
-                      dataKey="Acumulado"
-                      stroke="#3b82f6"
-                      strokeWidth={2}
-                      fill="url(#gradAcum)"
-                      dot={false}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
+      {/* Balance mensual: barras que cruzan el cero, verde arriba y rojo
+          abajo, con la linea del acumulado encima. */}
+      {mesesConDatos > 1 && (
+        <Tarjeta>
+          <h2 className="t-seccion font-semibold txt mb-1">Balance mes a mes</h2>
+          <p className="t-nota txt-3 mb-3">Lo que quedó cada mes. La línea azul es el acumulado.</p>
+          <div className="h-52">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={balances} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="gradAcum" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="#3b82f6" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <XAxis dataKey="mes" axisLine={false} tickLine={false}
+                  tick={{ fontSize: 10, fill: 'var(--texto-3)' }} interval={0} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: 'var(--texto-3)' }}
+                  tickFormatter={compactoEje} />
+                {/* El cero es la referencia que separa un mes bueno de uno malo. */}
+                <ReferenceLine y={0} stroke="var(--texto-3)" strokeWidth={1} />
+                <Tooltip
+                  formatter={(v, n) => [formatearEje(v, moneda, decimales), String(n)]}
+                  contentStyle={estiloTooltip}
+                  cursor={{ stroke: 'var(--borde)' }}
+                />
+                <Bar dataKey="Balance" radius={[4, 4, 0, 0]} maxBarSize={22}>
+                  {balances.map((b) => (
+                    <Cell key={b.periodo} fill={b.Balance >= 0 ? '#10b981' : '#ef4444'} />
+                  ))}
+                </Bar>
+                <Area type="monotone" dataKey="Acumulado" stroke="#3b82f6" strokeWidth={2}
+                  fill="url(#gradAcum)" dot={false} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
 
-              <div className="grid grid-cols-2 gap-3 mt-3">
-                <div className="superficie-2 rounded-2xl p-3">
-                  <p className="t-nota txt-3 mb-0.5">Mejor mes</p>
-                  <p className="t-fila font-semibold tabular text-marca-600 dark:text-marca-500 capitalize">
-                    {mejor?.mes} · {formatMonto(Math.round((mejor?.Balance ?? 0) * 10 ** decimales), moneda, { compacto: true })}
-                  </p>
-                </div>
-                <div className="superficie-2 rounded-2xl p-3">
-                  <p className="t-nota txt-3 mb-0.5">Peor mes</p>
-                  {/* El peor mes puede haber cerrado en positivo. Se pinta de
-                      rojo solo si de verdad se gasto mas de lo que entro. */}
-                  <p className={cn(
-                    't-fila font-semibold tabular capitalize',
-                    (peor?.Balance ?? 0) < 0 ? 'text-red-500' : 'txt',
-                  )}>
-                    {peor?.mes} · {formatMonto(Math.round((peor?.Balance ?? 0) * 10 ** decimales), moneda, { compacto: true })}
-                  </p>
-                </div>
-              </div>
-            </Tarjeta>
-          )}
-          <Tarjeta>
-            <h2 className="t-seccion font-semibold txt mb-3.5">Últimos 6 meses</h2>
-            <div className="h-52">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={tendencia} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
-                  <XAxis
-                    dataKey="mes"
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fontSize: 11, fill: 'var(--texto-3)' }}
-                  />
-                  <YAxis
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fontSize: 10, fill: 'var(--texto-3)' }}
-                    tickFormatter={(v: number) =>
-                      new Intl.NumberFormat('en-US', { notation: 'compact' }).format(v)}
-                  />
-                  <Tooltip
-                    formatter={(v) => formatearEje(v, moneda, decimales)}
-                    contentStyle={{
-                      background: 'var(--superficie)',
-                      border: '1px solid var(--borde)',
-                      borderRadius: 12,
-                      color: 'var(--texto)',
-                    }}
-                    cursor={{ fill: 'var(--superficie-2)' }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="Ingresos" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={28} />
-                  <Bar dataKey="Gastos" fill="#ef4444" radius={[6, 6, 0, 0]} maxBarSize={28} />
-                </BarChart>
-              </ResponsiveContainer>
+          <div className="grid grid-cols-2 gap-3 mt-3">
+            <div className="superficie-2 rounded-2xl p-3">
+              <p className="t-nota txt-3 mb-0.5">Mejor mes</p>
+              <p className="t-fila font-semibold tabular text-marca-600 dark:text-marca-500 capitalize">
+                {mejor?.mes} · {formatMonto(Math.round((mejor?.Balance ?? 0) * 10 ** decimales), moneda, { compacto: true })}
+              </p>
             </div>
-          </Tarjeta>
-        </div>
+            <div className="superficie-2 rounded-2xl p-3">
+              <p className="t-nota txt-3 mb-0.5">Peor mes</p>
+              {/* El peor mes puede haber cerrado en positivo. Se pinta de
+                  rojo solo si de verdad se gasto mas de lo que entro. */}
+              <p className={cn(
+                't-fila font-semibold tabular capitalize',
+                (peor?.Balance ?? 0) < 0 ? 'text-red-500' : 'txt',
+              )}>
+                {peor?.mes} · {formatMonto(Math.round((peor?.Balance ?? 0) * 10 ** decimales), moneda, { compacto: true })}
+              </p>
+            </div>
+          </div>
+        </Tarjeta>
+      )}
+
+      {hayDatos && periodo.tipo === 'mes' && <TarjetaComoVa mes={mes} movs={transactions} />}
+
+      <TarjetaCadaUno periodo={periodo} />
+
+      {entidadActiva === null && <TarjetaEconomias movs={delMesTodas} />}
+
+      <GraficoPatrimonio />
+
+      {conMovs.length > 1 && (
+        <Tarjeta>
+          <div className="flex items-baseline justify-between gap-3 mb-3.5">
+            <h2 className="t-seccion font-semibold txt">Últimos 6 meses</h2>
+            <div className="flex items-center gap-3 t-nota txt-3 shrink-0">
+              <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-[#10b981]" />Entró</span>
+              <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-[#94a3b8]" />Salió</span>
+            </div>
+          </div>
+          <div className="h-44">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={tendencia} margin={{ top: 4, right: 4, left: -18, bottom: 0 }} barGap={3}>
+                <XAxis dataKey="mes" axisLine={false} tickLine={false}
+                  tick={{ fontSize: 11, fill: 'var(--texto-3)' }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: 'var(--texto-3)' }}
+                  tickFormatter={compactoEje} />
+                <Tooltip
+                  formatter={(v) => formatearEje(v, moneda, decimales)}
+                  contentStyle={estiloTooltip}
+                  cursor={{ fill: 'var(--superficie-2)' }}
+                />
+                <Bar dataKey="Ingresos" name="Entró" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={14} />
+                <Bar dataKey="Gastos" name="Salió" fill="#94a3b8" radius={[4, 4, 0, 0]} maxBarSize={14} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <p className="t-nota txt-3 tabular mt-3 text-center">
+            En un mes normal entran {formatMonto(promedio('Ingresos'), moneda, { compacto: true })} y
+            salen {formatMonto(promedio('Gastos'), moneda, { compacto: true })}
+          </p>
+        </Tarjeta>
       )}
 
       {periodo.tipo === 'mes' && <BotonCierre mes={mes} />}
-
-      {/* El consejero va al final: primero los números, después lo que dice
-          de ellos. En el Inicio no: ese es el tablero de cada uno. */}
-      <TarjetaConsejero alVerMovimiento={alVerMovimiento} alPreguntar={alVerConsejero} />
-      {/* Junto al consejero: el objetivo del mes es lo que él ayuda a cumplir. */}
-      <TarjetaObjetivo />
     </div>
   );
 }
 
-type Pestana = 'mes' | 'economias' | 'patrimonio';
+const estiloTooltip = {
+  background: 'var(--superficie)',
+  border: '1px solid var(--borde)',
+  borderRadius: 12,
+  color: 'var(--texto)',
+};
 
-/** Las pestañas de carpeta, mitad y mitad como las de los pagos habituales. */
-function PestanasEstadisticas({ activa, alCambiar, etiquetaMes }: {
-  activa: Pestana; alCambiar: (p: Pestana) => void; etiquetaMes: string;
-}) {
-  const pestanas: [Pestana, string][] = [['mes', etiquetaMes], ['economias', 'Economías'], ['patrimonio', 'Patrimonio']];
-  return (
-    <div role="tablist" className="flex items-end gap-1 border-b borde">
-      {pestanas.map(([id, etiqueta]) => {
-        const on = activa === id;
-        return (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={on}
-            onClick={() => alCambiar(id)}
-            className={cn(
-              'flex-1 rounded-t-2xl border t-fila transition-colors -mb-px',
-              on ? 'min-h-12 superficie borde border-b-transparent font-semibold txt'
-                : 'min-h-11 superficie-2 borde font-medium txt-3',
-            )}
-          >
-            {etiqueta}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
+const compactoEje = (v: number) => new Intl.NumberFormat('en-US', { notation: 'compact' }).format(v);

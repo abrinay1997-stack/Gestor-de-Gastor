@@ -32,9 +32,11 @@ export function precargarConsejo(yo: string): void {
     .catch(() => {});
 }
 
-export function TarjetaConsejero({ alVerMovimiento, alPreguntar }: {
+export function TarjetaConsejero({ alVerMovimiento, alPreguntar, conEnlace = true }: {
   alVerMovimiento: (tx: Transaction) => void;
   alPreguntar: (pregunta?: string) => void;
+  /** «Preguntarle ›». Sobra cuando la tarjeta ya está en la pantalla del consejero. */
+  conEnlace?: boolean;
 }) {
   const {
     transactions, accounts, adjustments, jars, recurring, categoriasTodas, entities,
@@ -93,12 +95,12 @@ export function TarjetaConsejero({ alVerMovimiento, alPreguntar }: {
           >
             <span className={cn(actualizando && 'animate-spin')}><Icono nombre="refresh-cw" size={17} /></span>
           </button>
-          <button
+          {conEnlace && <button
             onClick={() => alPreguntar()}
             className="min-h-11 px-1 t-nota font-medium text-marca-700 dark:text-marca-500 flex items-center gap-1"
           >
             Preguntarle <Icono nombre="chevron-right" size={15} />
-          </button>
+          </button>}
         </div>
       </div>
 
