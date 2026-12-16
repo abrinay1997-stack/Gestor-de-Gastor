@@ -18,6 +18,11 @@ preview_urls = false
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
+# Con SPA, las navegaciones del navegador van directo a index.html sin pasar
+# por el Worker. La pantalla de aprobacion de OAuth es una navegacion, asi que
+# esas rutas tienen que llegar primero al Worker. Ver worker/mcp/. Con una
+# lista, lo que no figura va primero a los archivos: por eso tambien /api.
+run_worker_first = ["/api/*", "/oauth/*", "/mcp", "/.well-known/*"]
 
 # Base de datos SQLite en el borde.
 # Ya creada en la cuenta, con el esquema aplicado y la migracion 0001

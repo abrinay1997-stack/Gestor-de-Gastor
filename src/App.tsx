@@ -38,6 +38,14 @@ export default function App() {
   /** Lo que un consejo manda a preguntar al abrir el consejero. */
   const [preguntaConsejero, setPreguntaConsejero] = useState<string | null>(null);
 
+  // Una IA pidió conectarse y hubo que iniciar sesión primero: volver a su
+  // pantalla de aprobación. Solo a esa ruta, para que el parámetro no sirva
+  // para mandar a nadie a otro sitio.
+  useEffect(() => {
+    if (cargando || !autenticado) return;
+    const destino = new URLSearchParams(location.search).get('continuar');
+    if (destino && destino.startsWith('/oauth/authorize?')) location.replace(destino);
+  }, [cargando, autenticado]);
   // La pantalla de entrada se va cuando ya hay algo que mostrar.
   useEffect(() => { if (!cargando) terminarEntrada(); }, [cargando]);
   // El objetivo del mes se pide de entrada, para que su tarjeta salga completa.
