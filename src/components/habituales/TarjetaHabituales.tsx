@@ -75,8 +75,6 @@ export function TarjetaHabituales({ habituales, alVerMovimiento }: {
       .sort((a, b) => b.date - a.date || b.createdAt - a.createdAt);
   }, [transactions, porId]);
 
-  const sinConfirmar = completados.some((t) => t.bankConfirmedAt === null);
-
   if (activos.length === 0 && completados.length === 0) return null;
 
   return (
@@ -106,12 +104,6 @@ export function TarjetaHabituales({ habituales, alVerMovimiento }: {
               )}
             >
               {etiqueta}
-              {id === 'completados' && sinConfirmar && (
-                <span
-                  className="inline-block w-1.5 h-1.5 rounded-full bg-amber-500 ml-1.5 align-middle"
-                  aria-label="hay pagos sin confirmar"
-                />
-              )}
             </button>
           );
         })}
@@ -252,7 +244,7 @@ function Completados({ lista, porId, alVerMovimiento }: {
   alVerMovimiento: (tx: Transaction) => void;
 }) {
   const {
-    confirmarPago, deshacerCobro, avisar, household, accounts, categoriaPorId, transactions,
+    deshacerCobro, avisar, household, accounts, categoriaPorId, transactions,
   } = useStore();
   const confirmar = useConfirmar();
   const moneda = household?.currency ?? 'USD';
@@ -293,20 +285,6 @@ function Completados({ lista, porId, alVerMovimiento }: {
     const cuenta = accounts.find((c) => c.id === t.accountId)?.name ?? 'la cuenta';
     const devuelve = `${esIngreso ? 'Se descuentan' : 'Se devuelven'} ${formatMonto(t.amountMinor, moneda)} ${esIngreso ? 'de' : 'a'} ${cuenta}.`;
 
-    if (t.bankConfirmedAt === null) {
-      // Lo registró la app sola: o está en el banco, o no se hizo.
-      const r = await confirmar({
-        titulo: `¿${t.description} está en el banco?`,
-        detalle: `Si no se hizo, vuelve a Próximos como pendiente. ${devuelve}`,
-        confirmar: 'Sí, está',
-        alterna: 'No se hizo',
-        cancelar: 'Cancelar',
-      });
-      if (r === true) await confirmarPago(t.id, true);
-      else if (r === 'alterna') await desmarcar(t);
-      return;
-    }
-
     const ok = await confirmar({
       titulo: `¿Desmarcar ${t.description}?`,
       detalle: `Vuelve a Próximos como pendiente. ${devuelve}`,
@@ -326,7 +304,6 @@ function Completados({ lista, porId, alVerMovimiento }: {
         {lista.map((t) => {
           const cat = categoriaPorId(t.categoryId);
           const esIngreso = t.type === TxType.INGRESO;
-          const ok = t.bankConfirmedAt !== null;
           return (
             <div key={t.id} className="flex items-center gap-3">
               {/* Tocar la fila abre el detalle del movimiento. */}
@@ -337,13 +314,8 @@ function Completados({ lista, porId, alVerMovimiento }: {
                 <Ficha color={cat?.color ?? '#8b5cf6'} icono={cat?.icon ?? 'repeat'} size={38} />
                 <div className="flex-1 min-w-0">
                   <p className="t-fila font-medium txt truncate">{t.description}</p>
-                  <p className={cn(
-                    't-nota truncate',
-                    ok ? 'text-marca-700 dark:text-marca-500' : 'text-amber-600 dark:text-amber-500',
-                  )}>
-                    {ok
-                      ? `${esIngreso ? 'Cobrado' : 'Pagado'} el ${fechaConDia(t.date)}`
-                      : `${fechaConDia(t.date, true)} · sin confirmar`}
+                  <p className="t-nota truncate text-marca-700 dark:text-marca-500">
+                    {`${esIngreso ? 'Cobrado' : 'Pagado'} el ${fechaConDia(t.date)}`}
                   </p>
                 </div>
                 <p className={cn(
@@ -356,18 +328,12 @@ function Completados({ lista, porId, alVerMovimiento }: {
 
               <button
                 onClick={() => void tocar(t)}
-                aria-label={ok ? `Desmarcar ${t.description}` : `Confirmar ${t.description} en el banco`}
+                aria-label={`Desmarcar ${t.description}`}
                 className="w-11 h-11 -mr-1.5 flex items-center justify-center shrink-0 active:scale-90 transition-transform"
               >
-                {ok ? (
-                  <span className="w-6 h-6 rounded-full bg-marca-600 text-white flex items-center justify-center">
-                    <Icono nombre="check" size={14} />
-                  </span>
-                ) : (
-                  <span className="w-6 h-6 rounded-full border-[1.5px] border-amber-500 text-amber-600 dark:text-amber-500 flex items-center justify-center text-[13px] font-semibold">
-                    ?
-                  </span>
-                )}
+                <span className="w-6 h-6 rounded-full bg-marca-600 text-white flex items-center justify-center">
+                  <Icono nombre="check" size={14} />
+                </span>
               </button>
             </div>
           );

@@ -300,14 +300,15 @@ export async function resumenDelHogar(
     // --- topes y eventos ---
     presupuestosDelMes: estadoPresupuestos(budgets, transactions, mes, categories)
       .map((e) => ({
-        categoria: categories.find((c) => c.id === e.budget.categoryId)?.name ?? 'Todo el mes',
+        categoria: e.budget.name ?? categories.find((c) => c.id === e.budget.categoryId)?.name ?? 'Todo el mes',
+        duracion: e.budget.duracion,
         topeMinor: e.budget.amountMinor,
         gastadoMinor: e.gastadoMinor,
         excedido: e.gastadoMinor > e.budget.amountMinor,
       })),
     // Los eventos con nombre: «Viaje a Cancún». Solo miden, no apartan plata.
-    presupuestosDeEvento: budgets.filter((b) => b.name).map((b) => {
-      const gastado = gastadoEnEvento(b.id, transactions);
+    presupuestosDeEvento: budgets.filter((b) => b.duracion === 'evento').map((b) => {
+      const gastado = gastadoEnEvento(b, transactions);
       return {
         nombre: b.name,
         economia: nombreEntidad(b.entityId),

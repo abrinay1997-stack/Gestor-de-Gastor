@@ -64,18 +64,37 @@ export function saldoCorrido(
   transactions: Transaction[],
   accountId: string,
   saldoActualMinor: number,
-): { tx: Transaction; efectoMinor: number; saldoMinor: number }[] {
-  const propios = transactions
-    .filter((t) => t.accountId === accountId || t.destAccountId === accountId)
-    .sort((a, b) => b.date - a.date || b.createdAt - a.createdAt);
+  adjustments: Adjustment[] = [],
+): FilaCorrida[] {
+  // Movimientos y correcciones, cada uno en su fecha: la corrección es un
+  // renglón más, como en el estado de cuenta. Sin ella, todo lo anterior a la
+  // corrección quedaba corrido por la diferencia y no coincidía con el banco.
+  const filas: { fecha: number; orden: number; tx?: Transaction; ajuste?: Adjustment; efecto: number }[] = [
+    ...transactions
+      .filter((t) => t.accountId === accountId || t.destAccountId === accountId)
+      .map((tx) => ({ fecha: tx.date, orden: tx.createdAt, tx, efecto: efectoEnCuenta(tx, accountId) })),
+    ...adjustments
+      .filter((a) => a.accountId === accountId && a.deltaMinor !== 0)
+      .map((ajuste) => ({ fecha: fechaDeAjuste(ajuste), orden: ajuste.createdAt, ajuste, efecto: ajuste.deltaMinor })),
+  ].sort((a, b) => b.fecha - a.fecha || b.orden - a.orden);
+
   let saldo = saldoActualMinor;
-  return propios.map((tx) => {
-    const efectoMinor = efectoEnCuenta(tx, accountId);
-    const fila = { tx, efectoMinor, saldoMinor: saldo };
-    saldo -= efectoMinor;
+  return filas.map((f) => {
+    const fila: FilaCorrida = f.tx
+      ? { tx: f.tx, ajuste: null, fecha: f.fecha, efectoMinor: f.efecto, saldoMinor: saldo }
+      : { tx: null, ajuste: f.ajuste!, fecha: f.fecha, efectoMinor: f.efecto, saldoMinor: saldo };
+    saldo -= f.efecto;
     return fila;
   });
 }
+
+/** Un renglón del saldo corrido: un movimiento o una corrección. */
+export type FilaCorrida =
+  | { tx: Transaction; ajuste: null; fecha: number; efectoMinor: number; saldoMinor: number }
+  | { tx: null; ajuste: Adjustment; fecha: number; efectoMinor: number; saldoMinor: number };
+
+/** El día que vale una corrección. Las viejas no tenían fecha propia. */
+export const fechaDeAjuste = (a: Adjustment): number => a.date ?? a.createdAt;
 
 /** Saldo real de cada cuenta: saldo inicial + todos sus movimientos. */
 export function calcularSaldos(
@@ -120,7 +139,7 @@ export function saldosEn(
     }
   }
   for (const a of adjustments) {
-    if (a.createdAt <= fecha || !saldos.has(a.accountId)) continue;
+    if (fechaDeAjuste(a) <= fecha || !saldos.has(a.accountId)) continue;
     saldos.set(a.accountId, saldos.get(a.accountId)! - a.deltaMinor);
   }
   return saldos;
@@ -177,7 +196,8 @@ export function cambioPatrimonio(
     else if (t.type === TxType.AJUSTE && ids.has(t.accountId)) conciliacionMinor += t.amountMinor;
   }
   for (const a of adjustments) {
-    if (a.createdAt >= desde && a.createdAt <= fin && ids.has(a.accountId)) {
+    const f = fechaDeAjuste(a);
+    if (f >= desde && f <= fin && ids.has(a.accountId)) {
       conciliacionMinor += a.deltaMinor;
     }
   }
@@ -466,11 +486,21 @@ export function flujoDeJarras(
  *
  * Las transferencias y los ajustes no cuentan: no son gasto.
  */
-export function gastadoEnEvento(budgetId: string, transactions: Transaction[]): number {
+/**
+ * Lo gastado en un evento: los gastos que le cargaron a mano y, si mira una
+ * categoría, todos los gastos de esa categoría desde el mes en que nació
+ * hasta que lo cierren.
+ */
+export function gastadoEnEvento(b: Budget, transactions: Transaction[]): number {
+  const desde = rangoMes(b.period)[0];
+  const hasta = b.closedAt ?? Infinity;
   let total = 0;
   for (const t of transactions) {
-    if (t.budgetId !== budgetId || t.type !== TxType.GASTO) continue;
-    total += t.amountMinor;
+    if (t.type !== TxType.GASTO) continue;
+    const cargado = t.budgetId === b.id;
+    const deSuCategoria = b.categoryId !== null && t.categoryId === b.categoryId
+      && t.date >= desde && t.date <= hasta;
+    if (cargado || deSuCategoria) total += t.amountMinor;
   }
   return total;
 }
@@ -778,17 +808,24 @@ export function estadoPresupuestos(
   period: string,
   categorias: Category[] = [],
 ): { budget: Budget; gastadoMinor: number; ratio: number }[] {
-  const delMes = transaccionesDelMes(transactions, period);
   const indice = indexarCategorias(categorias);
+  const delMes = transaccionesDelMes(transactions, period);
+  const anio = period.slice(0, 4);
+  const delAnio = transactions.filter((t) => claveMes(t.date).startsWith(anio));
 
   return budgets
-    // Los de evento («Viaje a Cancún») no son del mes aunque nacieran en el:
-    // no tienen categoria, asi que aca contarian TODO el gasto del mes como
-    // suyo. Se miden aparte, con gastadoEnEvento.
-    .filter((b) => b.period === period && !esEvento(b))
+    // Los eventos se miden aparte, con gastadoEnEvento: no son de un mes.
+    .filter((b) => {
+      const d = b.duracion ?? (esEvento(b) ? 'evento' : 'mes');
+      if (d === 'evento') return false;
+      if (d === 'mes') return b.period === period;
+      // Mensual y anual valen desde el mes en que nacieron, para siempre.
+      return b.period <= period;
+    })
     .map((budget) => {
+      const movs = budget.duracion === 'anual' ? delAnio : delMes;
       const gastadoMinor = sumarMinor(
-        ...delMes
+        ...movs
           .filter((t) => {
             if (t.type !== TxType.GASTO) return false;
             if (budget.categoryId !== null) return t.categoryId === budget.categoryId;

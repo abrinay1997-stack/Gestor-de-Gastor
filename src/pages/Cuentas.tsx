@@ -12,7 +12,7 @@ import { formatMonto, montoPlano, parseMonto } from '@shared/money';
 import {
   ACCOUNT_CATEGORY_LABEL, AccountCategory, esActivo, type Account, type Adjustment,
 } from '@shared/types';
-import { calcularPatrimonio, saldoCorrido } from '@shared/domain';
+import { calcularPatrimonio, saldoCorrido, saldosEn } from '@shared/domain';
 import {
   Boton, Campo, COLORES, Ficha, FilaLista, Hoja, Icono, Lista, Selector, SelectorColor,
   Tarjeta, Vacio,
@@ -179,7 +179,7 @@ function Grupo({ titulo, cuentas, alTocar, members }: {
 function FormularioCuenta({ abierta, alCerrar, editando }: {
   abierta: boolean; alCerrar: () => void; editando: Account | null;
 }) {
-  const { household, members, transactions, guardarCuenta, ajustarSaldo, avisar } = useStore();
+  const { household, members, transactions, adjustments, guardarCuenta, ajustarSaldo, avisar } = useStore();
   const descartar = useDescartar();
   const moneda = household?.currency ?? 'USD';
 
@@ -187,6 +187,7 @@ function FormularioCuenta({ abierta, alCerrar, editando }: {
   const [category, setCategory] = useState<AccountCategory>(AccountCategory.EFECTIVO);
   const [saldoTexto, setSaldoTexto] = useState('');
   const [nota, setNota] = useState('');
+  const [fechaTexto, setFechaTexto] = useState(hoyTexto());
   const [color, setColor] = useState<string>(COLORES[0]);
   const [owner, setOwner] = useState('compartida');
   const [guardando, setGuardando] = useState(false);
@@ -213,6 +214,7 @@ function FormularioCuenta({ abierta, alCerrar, editando }: {
       setOwner('compartida');
     }
     setNota('');
+    setFechaTexto(hoyTexto());
     setHistorial([]);
   }, [abierta, editando, moneda]);
 
@@ -229,7 +231,16 @@ function FormularioCuenta({ abierta, alCerrar, editando }: {
 
   const saldoMinor = parseMonto(saldoTexto || '0', moneda) ?? 0;
   const cambioElSaldo = editando !== null && saldoMinor !== saldoDeReferencia;
-  const diferencia = saldoMinor - saldoDeReferencia;
+  // La corrección vale el día que el banco decía ese saldo. Si es un día
+  // pasado, la diferencia se mide contra lo que la app tenía ESE día.
+  const fechaCorreccion = fechaDeTexto(fechaTexto);
+  const saldoEseDia = useMemo(() => {
+    if (!editando) return 0;
+    if (fechaTexto === hoyTexto()) return editando.balanceMinor;
+    return saldosEn([editando], transactions, adjustments ?? [], fechaCorreccion).get(editando.id) ?? editando.balanceMinor;
+  }, [editando, transactions, adjustments, fechaTexto, fechaCorreccion]);
+  const diferencia = saldoMinor - saldoEseDia;
+  const faltaNota = cambioElSaldo && nota.trim().length === 0;
 
   async function guardar() {
     if (!name.trim()) return;
@@ -249,7 +260,8 @@ function FormularioCuenta({ abierta, alCerrar, editando }: {
       }, editando?.id);
 
       if (editando && cambioElSaldo) {
-        await ajustarSaldo(editando.id, saldoMinor, nota.trim() || undefined);
+        await ajustarSaldo(editando.id, saldoMinor, nota.trim(),
+          fechaTexto === hoyTexto() ? undefined : fechaCorreccion);
       }
       alCerrar();
     } catch (e) {
@@ -306,8 +318,8 @@ function FormularioCuenta({ abierta, alCerrar, editando }: {
         />
         {editando && !cambioElSaldo && (
           <p className="t-nota txt-3 px-1 -mt-2 leading-relaxed">
-            Se calcula solo con cada movimiento. Escribe otro número si la
-            cuenta real dice algo distinto y no aparece por qué.
+            Se calcula solo con cada movimiento. Escribe otro número para
+            corregirlo: queda registrado con fecha y el porqué.
           </p>
         )}
         {cambioElSaldo && (
@@ -323,10 +335,17 @@ function FormularioCuenta({ abierta, alCerrar, editando }: {
               </p>
             </div>
             <Campo
-              etiqueta="Por qué (opcional)"
+              etiqueta="El banco decía eso el día"
+              type="date"
+              value={fechaTexto}
+              max={hoyTexto()}
+              onChange={(e) => setFechaTexto(e.target.value || hoyTexto())}
+            />
+            <Campo
+              etiqueta="Por qué"
               value={nota}
               onChange={(e) => setNota(e.target.value)}
-              placeholder="Faltaba plata, propina no anotada..."
+              placeholder="Comisión del banco, gasto sin anotar..."
               maxLength={200}
             />
           </div>
@@ -335,26 +354,29 @@ function FormularioCuenta({ abierta, alCerrar, editando }: {
         {editando && <CuadrarConBanco cuenta={editando} moneda={moneda} />}
 
         {historial.length > 0 && (
-          <details className="rounded-2xl superficie-2 borde border overflow-hidden">
+          <details open={cambioElSaldo || undefined} className="rounded-2xl superficie-2 borde border overflow-hidden">
             <summary className="t-nota font-medium txt-2 px-3 py-2.5 cursor-pointer select-none">
-              Ajustes anteriores ({historial.length})
+              Correcciones anteriores ({historial.length})
             </summary>
-            <div className="px-3 pb-3 space-y-2">
-              {historial.map((a) => {
+            {/* Lo más nuevo arriba: es lo que se busca al volver a corregir. */}
+            <div className="px-3 pb-1 divide-y divide-[var(--borde)]">
+              {[...historial].sort((x, y) => (y.date ?? y.createdAt) - (x.date ?? x.createdAt)).map((a) => {
                 const quien = members.find((m) => m.id === a.memberId)?.displayName;
                 return (
-                  <div key={a.id} className="flex items-start gap-2 t-nota">
-                    <span className={cn(
-                      'font-semibold tabular shrink-0',
-                      a.deltaMinor < 0 ? 'text-red-500' : 'text-marca-600 dark:text-marca-500',
-                    )}>
-                      {a.deltaMinor > 0 ? '+' : '−'}{formatMonto(Math.abs(a.deltaMinor), moneda, { compacto: true })}
-                    </span>
-                    <span className="txt-3 flex-1 min-w-0">
-                      {new Date(a.createdAt).toLocaleDateString('es', { day: 'numeric', month: 'short' })}
-                      {quien && ` · ${quien}`}
-                      {a.note && <span className="block txt-3 truncate">{a.note}</span>}
-                    </span>
+                  <div key={a.id} className="py-2 t-nota">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="txt-2 truncate">
+                        {new Date(a.date ?? a.createdAt).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        {quien && ` · ${quien}`}
+                      </span>
+                      <span className={cn(
+                        'font-semibold tabular shrink-0',
+                        a.deltaMinor < 0 ? 'text-red-500' : 'text-marca-600 dark:text-marca-500',
+                      )}>
+                        {a.deltaMinor > 0 ? '+' : '−'}{formatMonto(Math.abs(a.deltaMinor), moneda)}
+                      </span>
+                    </div>
+                    <p className={cn('truncate', a.note ? 'txt-2' : 'txt-3 italic')}>{a.note ?? 'Sin nota'}</p>
                   </div>
                 );
               })}
@@ -384,7 +406,7 @@ function FormularioCuenta({ abierta, alCerrar, editando }: {
           )}
           <Boton
             onClick={() => void guardar()}
-            disabled={!name.trim() || guardando}
+            disabled={!name.trim() || guardando || faltaNota}
             className="flex-1 min-h-12"
           >
             {guardando ? 'Guardando...' : 'Guardar'}
@@ -405,11 +427,11 @@ function FormularioCuenta({ abierta, alCerrar, editando }: {
  * movimiento que falta, sobra o tiene otro monto.
  */
 function CuadrarConBanco({ cuenta, moneda }: { cuenta: Account; moneda: string }) {
-  const { transactions } = useStore();
+  const { transactions, adjustments } = useStore();
   const [cuantos, setCuantos] = useState(RENGLONES);
   const filas = useMemo(
-    () => saldoCorrido(transactions, cuenta.id, cuenta.balanceMinor),
-    [transactions, cuenta.id, cuenta.balanceMinor],
+    () => saldoCorrido(transactions, cuenta.id, cuenta.balanceMinor, adjustments ?? []),
+    [transactions, cuenta.id, cuenta.balanceMinor, adjustments],
   );
   if (filas.length === 0) return null;
 
@@ -428,12 +450,14 @@ function CuadrarConBanco({ cuenta, moneda }: { cuenta: Account; moneda: string }
           <span className="txt-3">Movimiento</span>
           <span className="txt-3 text-right">Monto</span>
           <span className="txt-3 text-right">Saldo</span>
-          {filas.slice(0, cuantos).map(({ tx, efectoMinor, saldoMinor }) => (
-            <div key={tx.id} className="contents">
+          {filas.slice(0, cuantos).map(({ tx, ajuste, fecha, efectoMinor, saldoMinor }) => (
+            <div key={tx?.id ?? ajuste!.id} className="contents">
               <span className="txt-3 tabular whitespace-nowrap">
-                {new Date(tx.date).toLocaleDateString('es', { day: 'numeric', month: 'short' })}
+                {new Date(fecha).toLocaleDateString('es', { day: 'numeric', month: 'short' })}
               </span>
-              <span className="txt-2 truncate">{tx.description || '—'}</span>
+              <span className={cn('truncate', tx ? 'txt-2' : 'txt-3 italic')}>
+                {tx ? (tx.description || '—') : `Corrección${ajuste!.note ? ` · ${ajuste!.note}` : ''}`}
+              </span>
               <span className={cn('tabular text-right whitespace-nowrap', efectoMinor < 0 ? 'txt-2' : 'text-marca-600 dark:text-marca-500')}>
                 {efectoMinor > 0 ? '+' : efectoMinor < 0 ? '−' : ''}{formatMonto(Math.abs(efectoMinor), moneda)}
               </span>
@@ -452,4 +476,17 @@ function CuadrarConBanco({ cuenta, moneda }: { cuenta: Account; moneda: string }
       </div>
     </details>
   );
+}
+
+/** «2026-12-16» de hoy, en la hora local. */
+function hoyTexto(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** El final de ese día local: el saldo que el banco muestra al cerrar el día. */
+function fechaDeTexto(t: string): number {
+  if (t === hoyTexto()) return Date.now();
+  const [y, m, d] = t.split('-').map(Number);
+  return new Date(y, m - 1, d, 23, 59, 59).getTime();
 }

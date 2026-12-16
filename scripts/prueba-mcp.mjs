@@ -211,8 +211,6 @@ async function main() {
   const sinCat = await herramienta(token, 'editar_movimiento', { codigo: g.valor.codigo, categoria_id: null });
   ok('null quita la categoría', !sinCat.error && sinCat.valor.categoria === null, sinCat.valor);
 
-  const conf = await herramienta(token, 'confirmar_en_banco', { codigo: g.valor.codigo });
-  ok('confirmar en banco', conf.valor.confirmado_en_banco === true, conf.valor);
 
   const lote = await herramienta(token, 'registrar_lote', { movimientos: [
     { tipo: 'gasto', monto: '3.25', cuenta_id: banco.id, descripcion: 'Café', fecha: '2026-12-13' },
@@ -256,6 +254,13 @@ async function main() {
   ok('ya no está', ya.error, ya.valor);
   const ajuste = await herramienta(tk4, 'corregir_saldo', { cuenta_id: banco.id, saldo: '580.00', nota: 'Cuadre con el banco' });
   ok('corregir saldo', !ajuste.error && ajuste.valor.antes === '581.75' && ajuste.valor.ahora === '580.00', ajuste.valor);
+  const sinNota = await herramienta(tk4, 'corregir_saldo', { cuenta_id: banco.id, saldo: '1.00', nota: '' });
+  ok('corregir saldo sin nota no se deja', Boolean(sinNota.error), sinNota);
+  const conFecha = await herramienta(tk4, 'corregir_saldo', { cuenta_id: banco.id, saldo: '450.00', nota: 'Comisión vieja', fecha: '2026-12-01' });
+  ok('corregir saldo con fecha pasada', !conFecha.error && conFecha.valor.ahora === '450.00' && conFecha.valor.antes === '500.00', conFecha.valor);
+  const corrido = await herramienta(tk4, 'saldo_corrido', { cuenta_id: banco.id, limite: 200 });
+  const filaCorr = corrido.valor?.filas?.find((f) => f.correccion && f.descripcion.startsWith('Comisión vieja'));
+  ok('la corrección aparece en el saldo corrido, en su fecha', Boolean(filaCorr) && filaCorr.fecha === '2026-12-01', corrido.valor?.filas?.slice(-4));
 
   console.log('7. Renovación');
   const ren = await canjear({ grant_type: 'refresh_token', refresh_token: t3.datos.refresh_token, client_id: clientId });

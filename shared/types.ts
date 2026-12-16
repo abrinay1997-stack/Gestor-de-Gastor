@@ -386,12 +386,30 @@ export interface Budget {
   closedAt: number | null;
   /** Icono, como el de una jarra o una categoria. null = uno generico. */
   icon: string | null;
+  /** Cuánto dura. Ver DURACIONES. */
+  duracion: Duracion;
   createdAt: number;
   updatedAt: number;
 }
 
+/**
+ * Cuánto dura un presupuesto:
+ *   evento   hasta que lo cierren (un viaje, un video)
+ *   mes      un solo mes, el de `period`
+ *   mensual  se renueva cada mes
+ *   anual    se renueva cada año
+ */
+export const DURACIONES = ['evento', 'mes', 'mensual', 'anual'] as const;
+export type Duracion = typeof DURACIONES[number];
+export const DURACION_LABEL: Record<Duracion, string> = {
+  evento: 'Un evento',
+  mes: 'Un solo mes',
+  mensual: 'Cada mes',
+  anual: 'Cada año',
+};
+
 /** Un presupuesto de evento es el que tiene nombre. */
-export const esEvento = (b: Budget): boolean => b.name !== null && b.name !== '';
+export const esEvento = (b: Budget): boolean => (b.duracion ?? (b.name ? 'evento' : 'mes')) === 'evento';
 
 // ---------------------------------------------------------------------------
 // Ajustes manuales de saldo
@@ -417,6 +435,8 @@ export interface Adjustment {
   deltaMinor: number;
   note: string | null;
   createdAt: number;
+  /** El día en que el banco decía `toMinor`. Las viejas: cuando se hicieron. */
+  date: number;
 }
 
 // ---------------------------------------------------------------------------

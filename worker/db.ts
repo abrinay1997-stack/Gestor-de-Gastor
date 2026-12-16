@@ -20,9 +20,10 @@ import type {
   JarAporte, JarTransfer, Member, Recurring,
   Snapshot, Transaction,
 } from '../shared/types.ts';
-import { SECCIONES_INICIO, SECCIONES_MOVIMIENTOS, TEMAS } from '../shared/types.ts';
+import { DURACIONES, SECCIONES_INICIO, SECCIONES_MOVIMIENTOS, TEMAS, type Duracion } from '../shared/types.ts';
 import type { AccountCategory, Tema, TxType } from '../shared/types.ts';
 import { calcularJarras } from '../shared/domain.ts';
+import { FRECUENCIAS, type Frecuencia } from '../shared/recurrencia.ts';
 import type { Env } from './env.ts';
 
 // --- mapeo de filas ------------------------------------------------------
@@ -173,6 +174,9 @@ export const aBudget = (f: Fila): Budget => ({
   createdAt: int(f.created_at),
   updatedAt: int(f.updated_at),
   entityId: strOpt(f.entity_id),
+  duracion: (DURACIONES as readonly string[]).includes(str(f.duracion))
+    ? (str(f.duracion) as Duracion)
+    : (strOpt(f.name) ? 'evento' : 'mes'),
 });
 
 export const aMember = (f: Fila): Member => ({
@@ -219,8 +223,10 @@ export const aRecurring = (f: Fila): Recurring => ({
   jarId: strOpt(f.jar_id),
   distributeToJars: bool(f.distribute_to_jars),
   paidBy: strOpt(f.paid_by),
-  frequency: (['semanal', 'quincenal', 'mensual', 'anual'] as const).includes(f.frequency as 'mensual')
-    ? (f.frequency as 'semanal' | 'quincenal' | 'mensual' | 'anual')
+  // Las seis frecuencias. Antes esta lista no tenía trimestral ni semestral, y
+  // las dos se leían como mensual: se cobraban todos los meses.
+  frequency: (FRECUENCIAS as readonly string[]).includes(str(f.frequency))
+    ? (str(f.frequency) as Frecuencia)
     : 'mensual',
   dayOfMonth: intOpt(f.day_of_month),
   dayOfMonth2: intOpt(f.day_of_month_2),
@@ -245,6 +251,7 @@ export const aAdjustment = (f: Fila): Adjustment => ({
   deltaMinor: int(f.delta_minor),
   note: strOpt(f.note),
   createdAt: int(f.created_at),
+  date: f.date === null || f.date === undefined ? int(f.created_at) : int(f.date),
 });
 
 export const aHousehold = (f: Fila): Household => ({

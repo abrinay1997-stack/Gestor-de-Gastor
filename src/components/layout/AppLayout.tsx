@@ -24,7 +24,7 @@ export type Solapa =
 /**
  * A donde se puede ir.
  *
- * En la barra van los cinco lugares donde se MIRA plata. Los ajustes salieron
+ * En la barra van los lugares donde se MIRA plata, y el consejero. Los ajustes salieron
  * de ahi: se entra tocando la propia foto, que es donde uno va a buscar lo
  * suyo en cualquier app, y asi el quinto lugar queda libre para estadisticas,
  * que si es una pantalla de plata.
@@ -35,9 +35,10 @@ const DESTINOS: { id: Solapa; etiqueta: string; icono: string; enBarra: boolean 
   { id: 'jarras', etiqueta: 'Jarras', icono: 'piggy-bank', enBarra: true },
   { id: 'cuentas', etiqueta: 'Cuentas', icono: 'wallet', enBarra: true },
   { id: 'analisis', etiqueta: 'Estadísticas', icono: 'chart-pie', enBarra: true },
-  // Fuera de la barra. Al consejero se entra desde los ajustes; a los ajustes,
-  // por la foto de perfil de la cabecera.
-  { id: 'consejero', etiqueta: 'Consejero', icono: 'sparkles', enBarra: false },
+  // El consejero vivía escondido en los ajustes. Con solo íconos caben seis
+  // aun en un teléfono de 360 px.
+  { id: 'consejero', etiqueta: 'Consejero', icono: 'sparkles', enBarra: true },
+  // A los ajustes se entra por la foto de perfil de la cabecera.
   { id: 'ajustes', etiqueta: 'Ajustes', icono: 'settings', enBarra: false },
 ];
 

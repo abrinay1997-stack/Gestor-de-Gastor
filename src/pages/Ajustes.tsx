@@ -11,9 +11,9 @@ import { formatMonto, montoPlano, parseMonto } from '@shared/money';
 import { claveMes, estadoPresupuestos, gastadoEnEvento } from '@shared/domain';
 import { MIN_PASSWORD } from '@shared/kdf';
 import {
-  esEvento, SECCIONES_INICIO, SECCIONES_MOVIMIENTOS, SECCION_LABEL,
+  DURACIONES, DURACION_LABEL, SECCIONES_INICIO, SECCIONES_MOVIMIENTOS, SECCION_LABEL,
   SECCION_MOVIMIENTOS_LABEL, TEMA_LABEL, TEMAS, TX_TYPE_LABEL, TxType,
-  type Budget, type Category, type Entity, type Tema,
+  type Budget, type Category, type Duracion, type Entity, type Tema, type Transaction,
 } from '@shared/types';
 import { fechaCorta } from '../lib/utils.ts';
 import {
@@ -1178,8 +1178,25 @@ function EditorCategoria({ categoria, alCerrar }: {
 
 // --- presupuestos ---------------------------------------------------------
 
+/** Lo gastado contra un presupuesto en el período que le toca hoy. */
+function gastadoDe(b: Budget, transactions: Transaction[], categories: Category[], mesActual: string): number {
+  if (b.duracion === 'evento') return gastadoEnEvento(b, transactions);
+  const mes = b.duracion === 'mes' ? b.period : mesActual;
+  return estadoPresupuestos([b], transactions, mes, categories)[0]?.gastadoMinor ?? 0;
+}
+
+/** «Un evento», «Cada mes», «Septiembre 2026», «2026». */
+function describirDuracion(b: Budget): string {
+  if (b.duracion === 'mes') {
+    const [y, m] = b.period.split('-').map(Number);
+    const t = new Date(y, m - 1, 1).toLocaleDateString('es', { month: 'long', year: 'numeric' });
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  return DURACION_LABEL[b.duracion];
+}
+
 /**
- * La lista de topes del mes. Vive en una hoja y no suelta en Ajustes porque
+ * La lista de presupuestos. Vive en una hoja y no suelta en Ajustes porque
  * con varios presupuestos empujaba todo lo demas fuera de la pantalla.
  */
 function HojaPresupuestos({ abierta, alCerrar, alEditar }: {
@@ -1188,96 +1205,25 @@ function HojaPresupuestos({ abierta, alCerrar, alEditar }: {
   const { budgets, transactions, entities, categories, papelera, household } = useStore();
   const moneda = household?.currency ?? 'USD';
   const variasEconomias = entities.length > 1;
+  const mesActual = claveMes(Date.now());
 
-  // Los de evento son los que tienen nombre. Los de mes y categoría siguen
-  // existiendo y se muestran aparte, pero no se crean más: un tope mensual por
-  // categoría que acumula es exactamente una jarra.
-  const eventos = useMemo(
-    () => budgets.filter(esEvento)
-      .map((b) => ({
-        b,
-        gastado: gastadoEnEvento(b.id, transactions),
-        economia: entities.find((e) => e.id === b.entityId),
-      }))
-      .sort((a, b) => (a.b.closedAt ? 1 : 0) - (b.b.closedAt ? 1 : 0)
-        || b.b.createdAt - a.b.createdAt),
-    [budgets, transactions, entities],
-  );
-
-  const viejos = useMemo(() => budgets
-    .filter((b) => !esEvento(b))
+  const filas = useMemo(() => budgets
     .map((b) => {
-      const cat = categories.find((c) => c.id === b.categoryId);
-      /*
-       * También se busca en la papelera, y esto no es un detalle.
-       *
-       * Un tope mensual impide borrar de verdad su categoría: es el motivo que
-       * la papelera muestra como «1 tope mensual». Pero acá el tope se dibuja
-       * con el nombre de SU categoría, y lo que está en la papelera no existe
-       * para el resto de la app, así que el tope de una categoría tirada
-       * aparecía como «Todo el mes» —idéntico a un tope global de verdad— y no
-       * había forma de saber que ESE era el que trababa a la otra. Quedaban las
-       * dos atascadas, cada una escondiendo a la otra.
-       */
-      const tirada = cat ? undefined : papelera.categories.find((c) => c.id === b.categoryId);
+      const cat = categories.find((c) => c.id === b.categoryId)
+        // Si su categoría está en la papelera se muestra igual, y se avisa:
+        // este presupuesto es lo que impide borrarla de verdad.
+        ?? papelera.categories.find((c) => c.id === b.categoryId);
+      const enLaPapelera = Boolean(b.categoryId) && !categories.some((c) => c.id === b.categoryId);
       return {
         b,
-        cat: cat ?? tirada,
-        enLaPapelera: tirada !== undefined,
-        // Cada uno contra SU mes, no contra el actual: un tope de agosto se mide
-        // con lo que se gastó en agosto.
-        gastado: estadoPresupuestos([b], transactions, b.period, categories)[0]?.gastadoMinor ?? 0,
+        cat,
+        enLaPapelera,
+        economia: entities.find((e) => e.id === b.entityId),
+        gastado: gastadoDe(b, transactions, categories, mesActual),
       };
     })
-    .sort((a, x) => x.b.period.localeCompare(a.b.period)
-      || (a.cat?.name ?? '').localeCompare(x.cat?.name ?? '')),
-  [budgets, categories, papelera, transactions]);
-
-  const fila = (
-    clave: string,
-    nombre: string,
-    icono: string,
-    color: string,
-    gastado: number,
-    tope: number,
-    alTocar: () => void,
-    apagado: boolean,
-    aclaracion?: string,
-  ) => {
-    const ratio = tope > 0 ? gastado / tope : 0;
-    const resto = tope - gastado;
-    return (
-      <button
-        key={clave}
-        onClick={alTocar}
-        className={cn('w-full text-left flex items-center gap-3', apagado && 'opacity-55')}
-      >
-        <Ficha color={color} icono={icono} size={38} />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="t-fila font-medium txt truncate">
-              {nombre}
-              {aclaracion && <span className="txt-3 font-normal"> · {aclaracion}</span>}
-            </span>
-            <span className={cn(
-              't-nota tabular shrink-0',
-              ratio > 1 ? 'text-red-500 font-semibold' : ratio > 0.8 ? 'text-amber-500' : 'txt-2',
-            )}>
-              {formatMonto(gastado, moneda)} / {formatMonto(tope, moneda)}
-            </span>
-          </div>
-          <div className="mt-1.5">
-            <Barra ratio={ratio} color={color} alerta />
-          </div>
-          <p className="t-nota txt-3 mt-1">
-            {resto >= 0
-              ? `Quedan ${formatMonto(resto, moneda)}`
-              : `Te pasaste ${formatMonto(-resto, moneda)}`}
-          </p>
-        </div>
-      </button>
-    );
-  };
+    .sort((a, x) => (a.b.closedAt ? 1 : 0) - (x.b.closedAt ? 1 : 0) || x.b.createdAt - a.b.createdAt),
+  [budgets, categories, papelera, entities, transactions, mesActual]);
 
   return (
     <Hoja
@@ -1290,44 +1236,54 @@ function HojaPresupuestos({ abierta, alCerrar, alEditar }: {
         </Boton>
       )}
     >
-      {eventos.length === 0 && viejos.length === 0 ? (
+      {filas.length === 0 ? (
         <Vacio
           icono="scale"
           titulo="Sin presupuestos"
-          texto="Un nombre y un tope, para algo puntual. Solo mide."
+          texto="Un tope para algo puntual, para un mes o para siempre. Solo mide."
           accion={<Boton onClick={() => alEditar(null)}>Crear el primero</Boton>}
         />
       ) : (
         <div className="space-y-4">
-          {eventos.map(({ b, gastado, economia }) => fila(
-            b.id,
-            b.name ?? '',
-            b.icon ?? 'scale',
-            economia?.color ?? '#10b981',
-            gastado,
-            b.amountMinor,
-            () => alEditar(b),
-            Boolean(b.closedAt),
-            [b.closedAt ? 'cerrado' : null, economia && variasEconomias ? economia.name : null]
-              .filter(Boolean).join(' · ') || undefined,
-          ))}
-
-          {viejos.map(({ b, cat, enLaPapelera, gastado }) => fila(
-            b.id,
-            cat?.name ?? 'Todo el mes',
-            b.icon ?? cat?.icon ?? 'calendar-days',
-            cat?.color ?? '#64748b',
-            gastado,
-            b.amountMinor,
-            () => alEditar(b),
-            enLaPapelera,
-            [
-              b.period,
-              // Lo dice acá porque es la única pantalla donde se puede
-              // resolver: borrando este tope, la categoría se deja borrar.
+          {filas.map(({ b, cat, enLaPapelera, economia, gastado }) => {
+            const ratio = b.amountMinor > 0 ? gastado / b.amountMinor : 0;
+            const resto = b.amountMinor - gastado;
+            const color = cat?.color ?? economia?.color ?? '#10b981';
+            const aclaracion = [
+              describirDuracion(b),
+              b.closedAt ? 'cerrado' : null,
+              b.name && cat ? cat.name : null,
+              economia && variasEconomias ? economia.name : null,
               enLaPapelera ? 'su categoría está en la papelera' : null,
-            ].filter(Boolean).join(' · '),
-          ))}
+            ].filter(Boolean).join(' · ');
+            return (
+              <button
+                key={b.id}
+                onClick={() => alEditar(b)}
+                className={cn('w-full text-left flex items-center gap-3', (b.closedAt || enLaPapelera) && 'opacity-55')}
+              >
+                <Ficha color={color} icono={b.icon ?? cat?.icon ?? 'scale'} size={38} />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="t-fila font-medium txt truncate">{b.name ?? cat?.name ?? 'Todo el gasto'}</span>
+                    <span className={cn(
+                      't-nota tabular shrink-0',
+                      ratio > 1 ? 'text-red-500 font-semibold' : ratio > 0.8 ? 'text-amber-500' : 'txt-2',
+                    )}>
+                      {formatMonto(gastado, moneda)} / {formatMonto(b.amountMinor, moneda)}
+                    </span>
+                  </div>
+                  <div className="mt-1.5">
+                    <Barra ratio={ratio} color={color} alerta />
+                  </div>
+                  <p className="t-nota txt-3 mt-1 truncate">
+                    {resto >= 0 ? `Quedan ${formatMonto(resto, moneda)}` : `Se pasaron ${formatMonto(-resto, moneda)}`}
+                    {' · '}{aclaracion}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
         </div>
       )}
     </Hoja>
@@ -1343,15 +1299,12 @@ function HojaPresupuesto({ abierta, alCerrar, editando }: {
   } = useStore();
   const confirmar = useConfirmar();
   const moneda = household?.currency ?? 'USD';
-
-  // Un tope mensual de los viejos no tiene nombre: lo identifica su categoría
-  // y su mes, y de esos dos no se toca ninguno. Lo único que se corrige es
-  // cuánto. Antes no se podía ni eso, y era la lista que más se mira.
-  const esTopeViejo = Boolean(editando) && !esEvento(editando as Budget);
-  const catDelTope = categories.find((c) => c.id === editando?.categoryId);
+  const mesActual = claveMes(Date.now());
 
   const [nombre, setNombre] = useState('');
   const [monto, setMonto] = useState('');
+  const [duracion, setDuracion] = useState<Duracion>('evento');
+  const [categoria, setCategoria] = useState('');
   const [economia, setEconomia] = useState('');
   const [icono, setIcono] = useState('scale');
   const [cargando, setCargando] = useState(false);
@@ -1360,22 +1313,36 @@ function HojaPresupuesto({ abierta, alCerrar, editando }: {
     if (!abierta) return;
     setNombre(editando?.name ?? '');
     setMonto(editando ? montoPlano(editando.amountMinor, moneda) : '');
+    setDuracion(editando?.duracion ?? 'evento');
+    setCategoria(editando?.categoryId ?? '');
     setEconomia(editando?.entityId ?? '');
     setIcono(editando?.icon ?? 'scale');
   }, [abierta, editando, moneda]);
 
-  const economias = entities;
+  const gastos = useMemo(
+    () => categories.filter((c) => c.type === 'gasto' && !c.archived)
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    [categories],
+  );
+  const catElegida = categories.find((c) => c.id === categoria);
   const montoMinor = parseMonto(monto, moneda);
-  const gastado = editando && !esTopeViejo ? gastadoEnEvento(editando.id, transactions) : 0;
   const cerrado = Boolean(editando?.closedAt);
   const puedeGuardar = montoMinor !== null && montoMinor >= 0 && !cargando
-    && (esTopeViejo || nombre.trim().length > 0);
+    && (duracion !== 'evento' || nombre.trim().length > 0);
+  const gastado = editando ? gastadoDe(editando, transactions, categories, mesActual) : 0;
+
+  // El mes de uno «de un solo mes»: el suyo, o el actual si es nuevo.
+  const mesDelTope = editando?.duracion === 'mes' ? editando.period : mesActual;
+  const etiquetaDuracion = (d: Duracion) => (d === 'mes'
+    ? `Un solo mes (${new Date(Number(mesDelTope.slice(0, 4)), Number(mesDelTope.slice(5)) - 1, 1)
+      .toLocaleDateString('es', { month: 'long', year: 'numeric' })})`
+    : d === 'evento' ? 'Un evento, hasta que lo cierren' : DURACION_LABEL[d]);
 
   async function eliminar() {
     if (!editando) return;
     const cuantos = transactions.filter((t) => t.budgetId === editando.id).length;
     const ok = await confirmar({
-      titulo: `¿Borrar "${editando.name ?? catDelTope?.name ?? 'este presupuesto'}"?`,
+      titulo: `¿Borrar "${editando.name ?? catElegida?.name ?? 'este presupuesto'}"?`,
       detalle: cuantos > 0
         ? `Los ${cuantos} gastos que le cargaron se quedan donde están.`
         : 'Nada más se toca.',
@@ -1394,18 +1361,17 @@ function HojaPresupuesto({ abierta, alCerrar, editando }: {
     if (!puedeGuardar || montoMinor === null) return;
     setCargando(true);
     try {
-      await guardarPresupuesto(esTopeViejo
-        // Sin `period` el Worker entiende que es una corrección de monto y no
-        // mueve ni el mes ni la categoría, que son su identidad.
-        ? { id: editando!.id, amountMinor: montoMinor }
-        : {
-          id: editando?.id,
-          name: nombre.trim(),
-          amountMinor: montoMinor,
-          entityId: economia || null,
-          icon: icono,
-          closedAt: cerrarlo === undefined ? undefined : (cerrarlo ? Date.now() : null),
-        });
+      await guardarPresupuesto({
+        id: editando?.id,
+        name: nombre.trim() || null,
+        duracion,
+        amountMinor: montoMinor,
+        categoryId: categoria || null,
+        entityId: categoria ? null : (economia || null),
+        icon: icono,
+        period: duracion === 'mes' ? mesDelTope : (editando?.period ?? mesActual),
+        closedAt: cerrarlo === undefined ? undefined : (cerrarlo ? Date.now() : null),
+      });
       alCerrar();
     } catch (e) {
       avisar(e instanceof Error ? e.message : 'No se pudo guardar');
@@ -1437,34 +1403,21 @@ function HojaPresupuesto({ abierta, alCerrar, editando }: {
       )}
     >
       <div className="space-y-4">
-        {esTopeViejo ? (
-          <div className="flex items-center gap-3">
-            <Ficha
-              color={catDelTope?.color ?? '#64748b'}
-              icono={catDelTope?.icon ?? 'calendar-days'}
-              size={40}
-            />
-            <p className="t-fila font-medium txt">{catDelTope?.name ?? 'Todo el mes'}</p>
-          </div>
-        ) : (
-          <>
-            <Campo
-              etiqueta="Nombre"
-              value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
-              placeholder="Viaje a Cancún, Navidad, Mudanza..."
-            />
+        <Campo
+          etiqueta={duracion === 'evento' ? 'Nombre' : 'Nombre (opcional)'}
+          value={nombre}
+          onChange={(e) => setNombre(e.target.value)}
+          placeholder={duracion === 'evento' ? 'Video musical, Navidad, Mudanza...' : catElegida?.name ?? 'Comida del mes...'}
+        />
 
-            <div>
-              <span className="block t-nota font-medium txt-2 mb-2">Ícono</span>
-              <SelectorIcono
-                valor={icono}
-                alElegir={setIcono}
-                color={entities.find((e) => e.id === economia)?.color ?? '#10b981'}
-              />
-            </div>
-          </>
-        )}
+        {/* Tocarlo despliega cuánto dura. */}
+        <Selector
+          etiqueta="Cuánto dura"
+          value={duracion}
+          onChange={(e) => setDuracion(e.target.value as Duracion)}
+        >
+          {DURACIONES.map((d) => <option key={d} value={d}>{etiquetaDuracion(d)}</option>)}
+        </Selector>
 
         <Campo
           etiqueta="Tope"
@@ -1474,35 +1427,62 @@ function HojaPresupuesto({ abierta, alCerrar, editando }: {
           inputMode="decimal"
         />
 
-        {!esTopeViejo && economias.length > 1 && (
+        <Selector
+          etiqueta="Qué gastos cuenta"
+          value={categoria}
+          onChange={(e) => setCategoria(e.target.value)}
+        >
+          <option value="">{duracion === 'evento' ? 'Solo los que le carguen' : 'Todo el gasto'}</option>
+          {gastos.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}{entities.length > 1 ? ` · ${entities.find((e) => e.id === c.entityId)?.name ?? ''}` : ''}
+            </option>
+          ))}
+        </Selector>
+
+        {!categoria && entities.length > 1 && (
           <Selector
             etiqueta="¿De alguna economía?"
             value={economia}
             onChange={(e) => setEconomia(e.target.value)}
           >
-            <option value="">De la casa, sin economía</option>
-            {economias.map((e) => (
+            <option value="">De todas</option>
+            {entities.map((e) => (
               <option key={e.id} value={e.id}>{e.name}</option>
             ))}
           </Selector>
         )}
 
-        {editando && !esTopeViejo && (
+        <div>
+          <span className="block t-nota font-medium txt-2 mb-2">Ícono</span>
+          <SelectorIcono
+            valor={icono}
+            alElegir={setIcono}
+            color={catElegida?.color ?? entities.find((e) => e.id === economia)?.color ?? '#10b981'}
+          />
+        </div>
+
+        {editando && (
           <div className="superficie-2 rounded-2xl p-3 space-y-2">
             <div className="flex items-baseline justify-between">
-              <span className="t-nota txt-2">Lleva gastado</span>
+              <span className="t-nota txt-2">
+                {editando.duracion === 'mensual' ? 'Llevan gastado este mes'
+                  : editando.duracion === 'anual' ? 'Llevan gastado este año' : 'Llevan gastado'}
+              </span>
               <span className="t-fila font-semibold tabular txt">
                 {formatMonto(gastado, moneda)}
               </span>
             </div>
-            <Boton
-              variante="secundario"
-              onClick={() => void guardar(!cerrado)}
-              disabled={cargando}
-              className="w-full"
-            >
-              {cerrado ? 'Volver a abrirlo' : 'Darlo por cerrado'}
-            </Boton>
+            {duracion === 'evento' && (
+              <Boton
+                variante="secundario"
+                onClick={() => void guardar(!cerrado)}
+                disabled={cargando}
+                className="w-full"
+              >
+                {cerrado ? 'Volver a abrirlo' : 'Darlo por cerrado'}
+              </Boton>
+            )}
           </div>
         )}
       </div>

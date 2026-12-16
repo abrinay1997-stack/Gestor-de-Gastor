@@ -66,6 +66,11 @@ export function LineaCambioPatrimonio({ periodo }: { periodo: Periodo }) {
  * crecimiento (o la caída) de la plata personal. El total de los dos ya está
  * debajo del patrimonio en el Inicio.
  */
+const CONTRA: Record<Periodo['tipo'], string> = {
+  dia: 'contra ayer', semana: 'contra la semana pasada', mes: 'contra el mes pasado',
+  anio: 'contra el año pasado', rango: 'desde el inicio', todo: 'desde el inicio',
+};
+
 export function TarjetaCadaUno({ periodo }: { periodo: Periodo }) {
   const { household, members } = useStore();
   const moneda = household?.currency ?? 'USD';
@@ -80,7 +85,10 @@ export function TarjetaCadaUno({ periodo }: { periodo: Periodo }) {
 
   return (
     <Tarjeta>
-      <h2 className="t-seccion font-semibold txt mb-3.5">Cada uno</h2>
+      <div className="flex items-baseline justify-between gap-2 mb-3.5">
+        <h2 className="t-seccion font-semibold txt">Cada uno</h2>
+        <span className="t-nota txt-3">{CONTRA[periodo.tipo]}</span>
+      </div>
       <div className="space-y-3.5">
         {filas.map((d) => {
           const m = members.find((x) => x.id === d.owner);

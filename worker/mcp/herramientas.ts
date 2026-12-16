@@ -137,6 +137,11 @@ function inicioDelDia(v: unknown, campo: string): number {
   return aFecha(v, campo) - 12 * 3_600_000;
 }
 
+/** El final de ese día en el hogar: el saldo que el banco muestra al cerrar el día. */
+function finDeDia(epochMediodia: number): number {
+  return Math.min(epochMediodia + 12 * 3_600_000 - 1000, Date.now());
+}
+
 function limite(v: unknown, porDefecto: number, max: number): number {
   if (v === undefined || v === null) return porDefecto;
   const n = Number(v);
@@ -210,7 +215,6 @@ function movVista(t: Transaction, k: Catalogo) {
     quien: k.personas.get(t.paidBy ?? t.createdBy ?? '')?.displayName ?? null,
     cargado_por: k.personas.get(t.createdBy ?? '')?.displayName ?? null,
     ...(t.notes ? { nota: t.notes } : {}),
-    confirmado_en_banco: t.bankConfirmedAt !== null,
     ...(t.recurringId ? { de_pago_habitual: true } : {}),
   };
 }
@@ -476,7 +480,6 @@ export const HERRAMIENTAS: Herramienta[] = [
       quien_id: { type: 'string' },
       tipo: { type: 'string', enum: ['gasto', 'ingreso', 'transferencia', 'ajuste'] },
       texto: { type: 'string', description: 'Busca en descripción y nota.' },
-      sin_confirmar_en_banco: { type: 'boolean' },
       limite: { type: 'integer', description: 'Por defecto 50, máximo 300.' },
     }),
     correr: async (a, c) => {
@@ -498,7 +501,6 @@ export const HERRAMIENTAS: Herramienta[] = [
         if (cat && t.categoryId !== cat && k.categorias.get(t.categoryId ?? '')?.parentId !== cat) continue;
         if (a.quien_id && (t.paidBy ?? t.createdBy) !== a.quien_id) continue;
         if (tipo && t.type !== Number(tipo)) continue;
-        if (a.sin_confirmar_en_banco === true && t.bankConfirmedAt !== null) continue;
         if (texto && !norm(`${t.description} ${t.notes ?? ''} ${t.code}`).includes(texto)) continue;
         total++;
         if (salen.length < max) salen.push(t);
@@ -529,15 +531,22 @@ export const HERRAMIENTAS: Herramienta[] = [
       const cuenta = k.cuentas.get(txt(a.cuenta_id, 'cuenta_id', 64));
       if (!cuenta) falla('Esa cuenta no existe');
       const movs = await listarMovimientos(c.env, c.sesion.householdId, 5000);
-      const filas = saldoCorrido(movs, cuenta!.id, cuenta!.balanceMinor).slice(0, limite(a.limite, 40, 200));
+      const aj = await llamar(c, 'GET', adjustments.listar, undefined, undefined,
+        `?account=${encodeURIComponent(cuenta!.id)}`);
+      const filas = saldoCorrido(movs, cuenta!.id, cuenta!.balanceMinor,
+        aj.adjustments as ReturnType<typeof aAdjustment>[]).slice(0, limite(a.limite, 40, 200));
       return {
         cuenta: cuenta!.name,
         saldo_actual: montoTexto(cuenta!.balanceMinor),
-        filas: filas.map((f) => ({
-          codigo: f.tx.code, fecha: fechaTexto(f.tx.date), descripcion: f.tx.description,
-          efecto: montoTexto(f.efectoMinor), saldo_despues: montoTexto(f.saldoMinor),
-          confirmado_en_banco: f.tx.bankConfirmedAt !== null,
-        })),
+        filas: filas.map((f) => (f.tx
+          ? {
+            codigo: f.tx.code, fecha: fechaTexto(f.fecha), descripcion: f.tx.description,
+            efecto: montoTexto(f.efectoMinor), saldo_despues: montoTexto(f.saldoMinor),
+          }
+          : {
+            correccion: true, fecha: fechaTexto(f.fecha), descripcion: f.ajuste.note ?? 'Corrección sin nota',
+            efecto: montoTexto(f.efectoMinor), saldo_despues: montoTexto(f.saldoMinor),
+          })),
       };
     },
   },
@@ -552,7 +561,7 @@ export const HERRAMIENTAS: Herramienta[] = [
       const r = await llamar(c, 'GET', adjustments.listar, undefined, undefined,
         `?account=${encodeURIComponent(txt(a.cuenta_id, 'cuenta_id', 64))}`);
       return (r.adjustments as ReturnType<typeof aAdjustment>[]).map((x) => ({
-        fecha: fechaTexto(x.createdAt), de: montoTexto(x.fromMinor), a: montoTexto(x.toMinor),
+        fecha: fechaTexto(x.date), de: montoTexto(x.fromMinor), a: montoTexto(x.toMinor),
         diferencia: montoTexto(x.deltaMinor), nota: x.note,
         quien: k.personas.get(x.memberId ?? '')?.displayName ?? null,
       }));
@@ -743,18 +752,6 @@ export const HERRAMIENTAS: Herramienta[] = [
     },
   },
   {
-    nombre: 'confirmar_en_banco',
-    titulo: 'Marcar como visto en el banco',
-    descripcion: 'Marca (o desmarca) que un movimiento ya aparece en el banco. No cambia ningún saldo.',
-    permiso: 'escribir', escribe: true,
-    entrada: objeto({ codigo: CODIGO, confirmado: { type: 'boolean', description: 'Por defecto true.' } }, ['codigo']),
-    correr: async (a, c) => {
-      const t = await movimientoPorCodigo(c, a.codigo);
-      const r = await llamar(c, 'POST', tx.confirmar, { confirmado: a.confirmado !== false }, t.id);
-      return movVista(r.transaction as Transaction, await catalogo(c));
-    },
-  },
-  {
     nombre: 'registrar_pago_habitual',
     titulo: 'Registrar un pago habitual',
     descripcion: 'Registra ya un pago o cobro habitual (por ejemplo, «ya me pagaron el sueldo»), con su monto o uno distinto. La app no deja registrar dos iguales el mismo día.',
@@ -847,18 +844,20 @@ export const HERRAMIENTAS: Herramienta[] = [
   {
     nombre: 'corregir_saldo',
     titulo: 'Igualar una cuenta con el banco',
-    descripcion: 'Deja el saldo de una cuenta en el número que dice el banco, sin tocar ningún movimiento. Úsala solo después de buscar la diferencia con saldo_corrido. La nota es obligatoria. Pide confirmación a la persona antes de usarla.',
+    descripcion: 'Deja el saldo de una cuenta en el número que dice el banco, sin tocar ningún movimiento. Queda como una corrección con fecha y nota, que aparece como un renglón en saldo_corrido. Úsala solo después de buscar la diferencia con saldo_corrido. La nota es obligatoria. Pide confirmación a la persona antes de usarla.',
     permiso: 'sensible', escribe: true, destructiva: true,
     entrada: objeto({
       cuenta_id: ID('la cuenta'),
       saldo: { type: ['string', 'number'], description: 'Saldo que dice el banco. Puede ser negativo.' },
       nota: { type: 'string', description: 'Por qué no cuadraba. Obligatoria.' },
+      fecha: { type: 'string', description: 'AAAA-MM-DD: el día en que el banco decía ese saldo. Por defecto, hoy.' },
     }, ['cuenta_id', 'saldo', 'nota']),
     correr: async (a, c) => {
       const r = await llamar(c, 'POST', adjustments.crear, {
         accountId: txt(a.cuenta_id, 'cuenta_id', 64),
         balanceMinor: aCentavos(a.saldo, 'saldo', true),
         note: `${txt(a.nota, 'nota', 180)} (vía IA)`,
+        ...(a.fecha === undefined || a.fecha === null || a.fecha === '' ? {} : { date: finDeDia(aFecha(a.fecha, 'fecha')) }),
       });
       const cuenta = r.account as Account;
       const aj = r.adjustment as ReturnType<typeof aAdjustment> | null;

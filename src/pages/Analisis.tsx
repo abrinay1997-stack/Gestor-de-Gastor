@@ -24,6 +24,7 @@ import { SelectorPeriodo } from '../components/ui/periodo.tsx';
 import { GraficoPatrimonio, TarjetaCadaUno } from '../components/patrimonio/CambioPatrimonio.tsx';
 import { BotonCierre, TarjetaComoVa, TarjetaEconomias } from '../components/estadisticas/Contable.tsx';
 import { decimalesDe } from '@shared/money';
+import { TarjetaCategoriasContraAnterior, TarjetaJarrasEstadistica } from '../components/estadisticas/Comparar.tsx';
 import { MontoAnimado } from '../components/ui/numero.tsx';
 
 /**
@@ -305,9 +306,13 @@ export function Analisis() {
 
       {hayDatos && periodo.tipo === 'mes' && <TarjetaComoVa mes={mes} movs={transactions} />}
 
+      {hayDatos && periodo.tipo === 'mes' && <TarjetaCategoriasContraAnterior mes={mes} movs={transactions} />}
+
       <TarjetaCadaUno periodo={periodo} />
 
       {entidadActiva === null && <TarjetaEconomias movs={delMesTodas} />}
+
+      {periodo.tipo === 'mes' && <TarjetaJarrasEstadistica mes={mes} />}
 
       <GraficoPatrimonio />
 
@@ -338,7 +343,7 @@ export function Analisis() {
             </ResponsiveContainer>
           </div>
           <p className="t-nota txt-3 tabular mt-3 text-center">
-            En un mes normal entran {formatMonto(promedio('Ingresos'), moneda, { compacto: true })} y
+            En promedio entran {formatMonto(promedio('Ingresos'), moneda, { compacto: true })} y
             salen {formatMonto(promedio('Gastos'), moneda, { compacto: true })}
           </p>
         </Tarjeta>

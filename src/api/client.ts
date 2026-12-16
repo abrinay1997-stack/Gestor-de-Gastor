@@ -4,7 +4,7 @@
 
 import { derivarClave } from '@shared/kdf';
 import type {
-  Account, Adjustment, Budget, Category, Entity, Jar, JarAporte, JarImputacion, JarTransfer,
+  Account, Adjustment, Budget, Category, Duracion, Entity, Jar, JarAporte, JarImputacion, JarTransfer,
   Member, Recurring, SeccionInicio, SeccionMovimientos, Snapshot, Transaction, TransactionInput,
 } from '@shared/types';
 
@@ -173,9 +173,9 @@ export const api = {
    * calculada aca, un movimiento cargado por la otra persona entremedio la
    * dejaria mal.
    */
-  ajustarSaldo: (accountId: string, balanceMinor: number, note?: string) =>
+  ajustarSaldo: (accountId: string, balanceMinor: number, note: string, date?: number) =>
     post<{ account: Account; adjustment: Adjustment | null }>('/api/adjustments', {
-      accountId, balanceMinor, note: note ?? null,
+      accountId, balanceMinor, note, ...(date === undefined ? {} : { date }),
     }),
 
   ajustesDeCuenta: (accountId: string) =>
@@ -249,7 +249,8 @@ export const api = {
 
   guardarPresupuesto: (b: {
     id?: string;
-    name?: string;
+    name?: string | null;
+    duracion?: Duracion;
     categoryId?: string | null;
     entityId?: string | null;
     amountMinor: number;

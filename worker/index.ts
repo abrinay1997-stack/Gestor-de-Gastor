@@ -26,6 +26,7 @@ import * as oauth from './mcp/oauth.ts';
 import { manejarMcp } from './mcp/servidor.ts';
 import { correrPagosHabituales } from './cron.ts';
 import { barrerPapelera } from './papelera-vieja.ts';
+import { rellenarCodigos } from './codigo.ts';
 
 export { HouseholdHub } from './hub.ts';
 
@@ -124,6 +125,9 @@ export default {
         })
         .catch((e) => console.error('Fallo el disparador de pagos habituales', e)),
     );
+
+    // Los movimientos que quedaron sin código.
+    ctx.waitUntil(rellenarCodigos(env).catch((e) => console.error('Fallo el relleno de códigos', e)));
 
     // Y de paso se lleva lo que lleva 30 dias en la papelera. Va aparte para
     // que si uno falla el otro corra igual.
