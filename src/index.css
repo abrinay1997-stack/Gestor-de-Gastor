@@ -254,16 +254,37 @@
   .sin-barra { scrollbar-width: none; }
   .sin-barra::-webkit-scrollbar { display: none; }
 
-  /* Al cambiar de solapa o de pestaña: aparece y sube un poco, sin rebote. */
-  .pagina-entra { animation: pagina-entra 0.32s cubic-bezier(0.32, 0.72, 0, 1); }
-  .pagina-funde { animation: pagina-funde 0.25s ease-out; }
+  /* Al cambiar de solapa o de pestaña: aparece y sube un poco, frenando
+     suave al final (ease-out quint), sin rebote. */
+  .pagina-entra { animation: pagina-entra 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+  .pagina-funde { animation: pagina-funde 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
   @keyframes pagina-entra {
-    from { opacity: 0; transform: translateY(8px); }
+    from { opacity: 0; transform: translateY(14px) scale(0.985); }
     to { opacity: 1; transform: none; }
   }
   @keyframes pagina-funde {
     from { opacity: 0; }
     to { opacity: 1; }
+  }
+
+  /* Algo que aparece dentro de una tarjeta (un paso del plan, una misión). */
+  .entra-suave { animation: pagina-entra 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+  /* Al abrir la app: las tarjetas suben una tras otra, como una cascada. */
+  .app-entra main .pagina-entra { animation: none; }
+  .app-entra main .pagina-entra > * > * {
+    animation: pagina-entra 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .app-entra main .pagina-entra > * > *:nth-child(2) { animation-delay: 70ms; }
+  .app-entra main .pagina-entra > * > *:nth-child(3) { animation-delay: 140ms; }
+  .app-entra main .pagina-entra > * > *:nth-child(4) { animation-delay: 210ms; }
+  .app-entra main .pagina-entra > * > *:nth-child(5) { animation-delay: 280ms; }
+  .app-entra main .pagina-entra > * > *:nth-child(6) { animation-delay: 350ms; }
+  .app-entra main .pagina-entra > * > *:nth-child(n+7) { animation-delay: 420ms; }
+  .app-entra nav { animation: barra-entra 0.9s 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  @keyframes barra-entra {
+    from { opacity: 0; transform: translateY(24px); }
+    to { opacity: 1; transform: none; }
   }
 
   /*

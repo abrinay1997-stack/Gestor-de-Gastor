@@ -2,8 +2,9 @@
  * Números que cuentan.
  *
  * Cuando cambia un monto (otro período, otro filtro, un movimiento nuevo) el
- * número no salta: recorre el camino del valor viejo al nuevo en algo más de
- * medio segundo, rápido al principio y frenando al final. Al aparecer por
+ * número no salta: recorre el camino del valor viejo al nuevo en un segundo,
+ * casi todo en el primer tercio y frenando largo al final (ease-out expo), que
+ * es lo que lo hace sentir suave y no mecánico. Al aparecer por
  * primera vez cuenta desde cero. Así se ve que el número se recalculó.
  *
  * Quien pidió menos movimiento en el sistema ve el valor final directo.
@@ -12,7 +13,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatMonto } from '@shared/money';
 
-const DURACION = 650;
+const DURACION = 1000;
 
 const sinMovimiento = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -34,7 +35,7 @@ export function useConteo(valor: number, duracion = DURACION): number {
     let cuadro = 0;
     const paso = (ahora: number) => {
       const t = Math.min((ahora - inicio) / duracion, 1);
-      const suave = 1 - (1 - t) ** 3;
+      const suave = t === 1 ? 1 : 1 - 2 ** (-10 * t);
       const v = t === 1 ? valor : Math.round(desde + (valor - desde) * suave);
       actual.current = v;
       setMostrado(v);
