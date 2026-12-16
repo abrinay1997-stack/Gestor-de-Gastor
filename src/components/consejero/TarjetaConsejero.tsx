@@ -20,12 +20,13 @@ import { cn } from '../../lib/utils.ts';
  * una persona: con la app abierta de un día para otro, o al entrar el otro, se
  * vuelve a pedir (el servidor igual lo tiene guardado y no lo paga dos veces).
  */
-let enMemoria: { texto: string | null; de: string; en: number } | null = null;
+type Consejo = { titulo: string; texto: string; accion: string };
+let enMemoria: { consejos: Consejo[]; clave: string; de: string; en: number } | null = null;
 const VIGENCIA = 6 * 3_600_000;
 
 export function TarjetaConsejero({ alVerMovimiento, alPreguntar }: {
   alVerMovimiento: (tx: Transaction) => void;
-  alPreguntar: () => void;
+  alPreguntar: (pregunta?: string) => void;
 }) {
   const {
     transactions, accounts, adjustments, jars, recurring, categoriasTodas, entities,
@@ -33,15 +34,33 @@ export function TarjetaConsejero({ alVerMovimiento, alPreguntar }: {
   } = useStore();
   const yo = me?.id ?? '';
   const vigente = enMemoria && enMemoria.de === yo && Date.now() - enMemoria.en < VIGENCIA;
-  const [consejo, setConsejo] = useState<string | null | undefined>(vigente ? enMemoria!.texto : undefined);
+  const [consejos, setConsejos] = useState<Consejo[] | null | undefined>(vigente ? enMemoria!.consejos : undefined);
+  const [clave, setClave] = useState(vigente ? enMemoria!.clave : '');
   const [todos, setTodos] = useState(false);
+  const [actualizando, setActualizando] = useState(false);
+
+  const traer = (nuevo: boolean) => api.consejoSemana(nuevo)
+    .then((r) => {
+      enMemoria = { consejos: r.consejos, clave: r.clave, de: yo, en: Date.now() };
+      setConsejos(r.consejos);
+      setClave(r.clave);
+    });
 
   useEffect(() => {
     if (enMemoria && enMemoria.de === yo && Date.now() - enMemoria.en < VIGENCIA) return;
-    api.consejoSemana()
-      .then((r) => { enMemoria = { texto: r.texto, de: yo, en: Date.now() }; setConsejo(r.texto); })
-      .catch(() => setConsejo(null));
+    traer(false).catch(() => setConsejos(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [yo]);
+
+  async function actualizar() {
+    setActualizando(true);
+    try { await traer(true); } catch { /* se queda con los que había */ } finally { setActualizando(false); }
+  }
+
+  // Cada consejo se descarta solo, y queda descartado para los dos (como los avisos).
+  const claveDe = (c: Consejo) => `consejo:${clave}:${c.titulo || c.texto.slice(0, 40)}`;
+  const descartados = new Set(avisosDescartados);
+  const vivos = (consejos ?? []).filter((c) => !descartados.has(claveDe(c)));
 
   const avisos = useMemo(() => calcularAvisos({
     transactions, accounts: accounts.filter((a) => !a.archived), adjustments: adjustments ?? [],
@@ -49,32 +68,59 @@ export function TarjetaConsejero({ alVerMovimiento, alPreguntar }: {
     moneda: household?.currency ?? 'USD', descartados: new Set(avisosDescartados),
   }), [transactions, accounts, adjustments, jars, recurring, categoriasTodas, entities, household, avisosDescartados]);
 
-  if (consejo === null && avisos.length === 0) return null;
+  if (consejos === null && avisos.length === 0) return null;
   const visibles = todos ? avisos : avisos.slice(0, 3);
 
   return (
     <Tarjeta>
       <div className="flex items-center justify-between gap-3 mb-2">
         <h2 className="t-seccion font-semibold txt">Tu consejero</h2>
-        <button
-          onClick={alPreguntar}
-          className="min-h-11 -my-2 px-1 t-nota font-medium text-marca-700 dark:text-marca-500 flex items-center gap-1"
-        >
-          Preguntarle <Icono nombre="chevron-right" size={15} />
-        </button>
+        <div className="flex items-center gap-1 -my-2">
+          <button
+            onClick={() => void actualizar()}
+            disabled={actualizando || consejos === undefined}
+            aria-label="Actualizar el análisis"
+            title="Actualizar el análisis"
+            className="w-11 h-11 flex items-center justify-center text-marca-700 dark:text-marca-500 disabled:opacity-50"
+          >
+            <span className={cn(actualizando && 'animate-spin')}><Icono nombre="refresh-cw" size={17} /></span>
+          </button>
+          <button
+            onClick={() => alPreguntar()}
+            className="min-h-11 px-1 t-nota font-medium text-marca-700 dark:text-marca-500 flex items-center gap-1"
+          >
+            Preguntarle <Icono nombre="chevron-right" size={15} />
+          </button>
+        </div>
       </div>
 
-      {consejo === undefined ? (
-        <div className="space-y-2 py-1" aria-label="Cargando el consejo de la semana">
+      {consejos === undefined || actualizando ? (
+        <div className="space-y-2 py-1" aria-label="Analizando sus números">
           <div className="h-3.5 rounded superficie-2 w-full animate-pulse" />
           <div className="h-3.5 rounded superficie-2 w-4/5 animate-pulse" />
         </div>
-      ) : consejo ? (
-        <p className="t-fila txt leading-relaxed">{consejo}</p>
+      ) : vivos.length > 0 ? (
+        <div className="space-y-2">
+          {vivos.map((c) => (
+            <FilaConsejo
+              key={claveDe(c)}
+              consejo={c}
+              alDescartar={() => void descartarAviso(claveDe(c))}
+              alAplicar={() => alPreguntar(
+                `Ayúdame a aplicar este consejo, con los botones para confirmar: ${c.titulo} — ${c.texto} ${c.accion}`.trim(),
+              )}
+              alVerificar={() => alPreguntar(
+                `Verifica este consejo con nuestros movimientos y dime si es correcto, con los números y códigos: ${c.titulo} — ${c.texto}`,
+              )}
+            />
+          ))}
+        </div>
+      ) : consejos && consejos.length > 0 ? (
+        <p className="t-nota txt-3 py-1">Ya revisaron todos los consejos. Toca ↻ para un análisis nuevo.</p>
       ) : null}
 
       {avisos.length > 0 && (
-        <div className={cn('divide-y divide-[var(--borde)]', consejo !== null && 'mt-3 border-t borde')}>
+        <div className={cn('divide-y divide-[var(--borde)]', consejos !== null && 'mt-3 border-t borde')}>
           {visibles.map((a) => (
             <FilaAviso key={a.clave} aviso={a} alVerMovimiento={alVerMovimiento}
               alDescartar={() => void descartarAviso(a.clave)} />
@@ -129,6 +175,45 @@ function FilaAviso({ aviso, alVerMovimiento, alDescartar }: {
       >
         <Icono nombre="x" size={15} />
       </button>
+    </div>
+  );
+}
+
+/** Un consejo: título, una o dos frases, y qué hacer con él. */
+function FilaConsejo({ consejo, alDescartar, alAplicar, alVerificar }: {
+  consejo: Consejo; alDescartar: () => void; alAplicar: () => void; alVerificar: () => void;
+}) {
+  return (
+    <div className="rounded-2xl superficie-2 p-3">
+      <div className="flex items-start gap-2">
+        <div className="flex-1 min-w-0">
+          {consejo.titulo && <p className="t-fila font-semibold txt leading-snug">{consejo.titulo}</p>}
+          <p className="t-fila txt-2 leading-snug mt-0.5">{consejo.texto}</p>
+          {consejo.accion && <p className="t-nota txt-3 leading-snug mt-1">💡 {consejo.accion}</p>}
+        </div>
+        <button
+          onClick={alDescartar}
+          aria-label="Descartar este consejo"
+          title="Descartar"
+          className="w-9 h-9 -mr-1.5 -mt-1.5 flex items-center justify-center txt-3 shrink-0"
+        >
+          <Icono nombre="x" size={15} />
+        </button>
+      </div>
+      <div className="flex gap-2 mt-2.5">
+        <button
+          onClick={alAplicar}
+          className="flex-1 min-h-9 rounded-xl bg-marca-600 text-white t-nota font-medium active:scale-[0.97] transition-transform"
+        >
+          Aplicar
+        </button>
+        <button
+          onClick={alVerificar}
+          className="flex-1 min-h-9 rounded-xl superficie borde border txt-2 t-nota font-medium active:scale-[0.97] transition-transform"
+        >
+          Verificar
+        </button>
+      </div>
     </div>
   );
 }

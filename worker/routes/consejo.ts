@@ -70,7 +70,9 @@ mismo libro de cuentas.
 
 COMO RESPONDER
 
-- Directo y corto. Dos o tres frases cuando alcanza. Nada de preambulos, ni
+- Directo y corto. Dos o tres frases cuando alcanza, y NUNCA mas de unas 80
+  palabras salvo que pidan detalle o un analisis completo. Si hay mucho que
+  decir, di lo mas importante y ofrece seguir. Nada de preambulos, ni
   "excelente pregunta", ni repetir lo que te preguntaron.
 - Empieza por la respuesta. El razonamiento va despues, y solo si aporta.
 - Un numero concreto vale mas que un parrafo. Usa los montos reales.
@@ -1108,12 +1110,17 @@ export function semanaISO(epochLocal: number): string {
  * regenerar lo que puede cambiar (el cierre del mes en curso).
  */
 async function guardadoOGenerado(
-  c: Contexto, clave: string, pedido: string, vence: number | null,
+  c: Contexto, clave: string, pedido: string, vence: number | null, forzar = false,
 ): Promise<string | null> {
   const fila = await c.env.DB.prepare(
     'SELECT texto, created_at FROM consejo_generado WHERE household_id = ?1 AND clave = ?2',
   ).bind(c.householdId, clave).first<{ texto: string; created_at: number }>();
-  if (fila && (vence === null || Date.now() - fila.created_at < vence)) return fila.texto;
+  // «Actualizar» pide uno nuevo, pero no más de uno cada 5 minutos: cada uno
+  // cuesta, y tocar el botón tres veces seguidas no cambia los números.
+  const reciente = fila && Date.now() - fila.created_at < 5 * 60_000;
+  if (fila && (!forzar || reciente) && (forzar || vence === null || Date.now() - fila.created_at < vence)) {
+    return fila.texto;
+  }
 
   const proveedores = proveedoresDe(c.env);
   if (proveedores.length === 0) return fila?.texto ?? null;
@@ -1153,15 +1160,46 @@ const contextoDe = (req: Request, env: Env, sesion: Sesion): Contexto => ({
   offsetMin: offsetDe(new URL(req.url).searchParams.get('offset')),
 });
 
+/** Un consejo de la semana: corto, con su título y lo que se puede hacer. */
+export interface ConsejoCorto { titulo: string; texto: string; accion: string }
+
+/**
+ * Lee lo que devolvió la IA. Se pide JSON, pero si viene texto suelto (o es
+ * un consejo viejo, de cuando era un solo párrafo) se muestra como uno solo.
+ */
+export function leerConsejos(crudo: string | null): ConsejoCorto[] {
+  if (!crudo) return [];
+  const limpio = crudo.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  try {
+    const datos = JSON.parse(limpio.slice(limpio.indexOf('{'), limpio.lastIndexOf('}') + 1)) as { consejos?: unknown };
+    if (Array.isArray(datos.consejos)) {
+      const lista = datos.consejos
+        .map((x) => x as Record<string, unknown>)
+        .map((x) => ({
+          titulo: String(x.titulo ?? '').trim().slice(0, 80),
+          texto: String(x.texto ?? '').trim().slice(0, 400),
+          accion: String(x.accion ?? '').trim().slice(0, 200),
+        }))
+        .filter((x) => x.texto);
+      if (lista.length > 0) return lista.slice(0, 5);
+    }
+  } catch { /* no era JSON: va como uno solo */ }
+  return [{ titulo: '', texto: limpio.slice(0, 600), accion: '' }];
+}
+
 export async function semana(req: Request, env: Env, sesion: Sesion): Promise<Response> {
   const c = contextoDe(req, env, sesion);
+  const forzar = new URL(req.url).searchParams.get('nuevo') === '1';
   const clave = `semana:${semanaISO(Date.now() - c.offsetMin * 60_000)}`;
   const texto = await guardadoOGenerado(c, clave,
-    'Escribe el consejo de esta semana para los dos. Dos o tres frases como máximo: '
-    + 'primero lo más importante de cómo vienen, con números concretos, y después UNA '
-    + 'acción concreta que pueden hacer en la app esta semana. Si hay un aviso que pesa, '
-    + 'nómbralo. Sin saludo, sin título, sin listas.', null);
-  return json({ texto, clave });
+    'Escribe los consejos de esta semana para los dos, mirando sus números de hoy. '
+    + 'Entre 2 y 4 consejos, del más importante al menos, cada uno sobre una cosa distinta. '
+    + 'Cada consejo: "titulo" (máximo 6 palabras, con un emoji al principio), "texto" '
+    + '(una o dos frases cortas, máximo 30 palabras, con el número concreto) y "accion" '
+    + '(una frase: lo que pueden hacer en la app para resolverlo). Si hay un aviso que pesa, '
+    + 'que sea el primero. Responde SOLO con JSON, sin nada antes ni después: '
+    + '{"consejos":[{"titulo":"…","texto":"…","accion":"…"}]}', null, forzar);
+  return json({ consejos: leerConsejos(texto), clave });
 }
 
 export async function cierre(req: Request, env: Env, sesion: Sesion, mes: string): Promise<Response> {

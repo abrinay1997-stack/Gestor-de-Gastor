@@ -24,6 +24,7 @@ import {
 import { SelectorPeriodo } from '../components/ui/periodo.tsx';
 import { useConfirmar } from '../components/ui/confirmar.tsx';
 import { cn, fechaCorta } from '../lib/utils.ts';
+import { MontoAnimado } from '../components/ui/numero.tsx';
 
 
 const COLORES = ['#3b82f6', '#10b981', '#8b5cf6', '#ec4899', '#f59e0b', '#f43f5e', '#06b6d4', '#64748b'];
@@ -271,7 +272,7 @@ export function Jarras({ alVerMovimiento }: { alVerMovimiento: (tx: Transaction)
                       't-fila font-semibold tabular shrink-0',
                       enRojo ? 'text-red-500' : 'txt',
                     )}>
-                      {formatMonto(j.balanceMinor, moneda)}
+                      <MontoAnimado minor={j.balanceMinor} moneda={moneda} />
                     </p>
                     <Icono nombre="chevron-right" size={16} className="txt-3 shrink-0 -mr-1" />
                   </div>
@@ -690,7 +691,7 @@ function MovimientosDeJarra({ jarra, alCerrar, alVerMovimiento, alMover, alPoner
             't-cifra font-bold tabular tracking-tight mt-3',
             jarra.balanceMinor < 0 ? 'text-red-500' : 'txt',
           )}>
-            {formatMonto(jarra.balanceMinor, moneda)}
+            <MontoAnimado minor={jarra.balanceMinor} moneda={moneda} />
           </p>
           <p className="t-nota txt-3 mt-1">{describirLlenado(jarra, moneda)}</p>
         </div>
@@ -702,7 +703,7 @@ function MovimientosDeJarra({ jarra, alCerrar, alVerMovimiento, alMover, alPoner
               't-fila font-semibold tabular',
               entro > 0 ? 'text-marca-600 dark:text-marca-500' : 'txt-3',
             )}>
-              {formatMonto(entro, moneda)}
+              <MontoAnimado minor={entro} moneda={moneda} />
             </p>
           </div>
           <div className="superficie-2 rounded-2xl p-3 text-center">
@@ -714,7 +715,7 @@ function MovimientosDeJarra({ jarra, alCerrar, alVerMovimiento, alMover, alPoner
               't-fila font-semibold tabular',
               salio > 0 ? 'txt' : 'txt-3',
             )}>
-              {formatMonto(salio, moneda)}
+              <MontoAnimado minor={salio} moneda={moneda} />
             </p>
           </div>
         </div>

@@ -7,7 +7,6 @@
 
 import { useMemo, useState } from 'react';
 import { useStore } from '../store/store.tsx';
-import { formatMonto } from '@shared/money';
 import { autorDe, filtrarPorEntidad, resumir } from '@shared/domain';
 import { normalizarCodigo, pareceCodigo } from '@shared/codigo';
 import { dentroDe, periodoMes, type Periodo } from '@shared/periodo';
@@ -19,6 +18,7 @@ import { Boton, Campo, Icono, Lista, Tarjeta, Vacio } from '../components/ui/bas
 import { SelectorPeriodo } from '../components/ui/periodo.tsx';
 import { FilaMovimiento } from './Inicio.tsx';
 import { cn } from '../lib/utils.ts';
+import { MontoAnimado } from '../components/ui/numero.tsx';
 
 type FiltroQuien = 'todos' | string;
 type FiltroTipo = 'todos' | 'gastos' | 'ingresos' | 'transferencias';
@@ -173,8 +173,8 @@ export function Movimientos({ alVerMovimiento, alEditarMovimiento, alAgregar }: 
     'resumen': filtrados.length > 0 ? (
       <div className="grid grid-cols-3 gap-2">
         <Mini etiqueta="Movimientos" valor={String(resumen.cantidad)} />
-        <Mini etiqueta="Gastos" valor={formatMonto(resumen.gastoMinor, moneda, { compacto: true })} />
-        <Mini etiqueta="Ingresos" valor={formatMonto(resumen.ingresoMinor, moneda, { compacto: true })} />
+        <Mini etiqueta="Gastos" valor={<MontoAnimado minor={resumen.gastoMinor} moneda={moneda} compacto />} />
+        <Mini etiqueta="Ingresos" valor={<MontoAnimado minor={resumen.ingresoMinor} moneda={moneda} compacto />} />
       </div>
     ) : null,
   };
@@ -342,7 +342,7 @@ function Segmentado<T extends string>({ valor, alCambiar, opciones }: {
   );
 }
 
-function Mini({ etiqueta, valor }: { etiqueta: string; valor: string }) {
+function Mini({ etiqueta, valor }: { etiqueta: string; valor: React.ReactNode }) {
   return (
     <div className="superficie borde border rounded-2xl p-3 text-center">
       <p className="t-nota txt-3 mb-0.5">{etiqueta}</p>

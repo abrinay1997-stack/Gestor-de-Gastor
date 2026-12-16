@@ -32,6 +32,8 @@ export default function App() {
   // Movimiento cuyo detalle se esta mirando. Tocar uno abre esto, no el
   // formulario: mirar es mucho mas frecuente que corregir.
   const [viendo, setViendo] = useState<Transaction | null>(null);
+  /** Lo que un consejo manda a preguntar al abrir el consejero. */
+  const [preguntaConsejero, setPreguntaConsejero] = useState<string | null>(null);
 
   if (cargando) {
     return (
@@ -72,14 +74,26 @@ export default function App() {
             alVerConsejero={() => setSolapa('consejero')}
           />
         )}
-        {solapa === 'consejero' && <Consejero alVerMovimiento={setViendo} />}
+        {solapa === 'consejero' && (
+          <Consejero
+            alVerMovimiento={setViendo}
+            inicial={preguntaConsejero}
+            alUsarInicial={() => setPreguntaConsejero(null)}
+          />
+        )}
         {solapa === 'analisis' && (
           <Suspense fallback={
             <div className="flex justify-center py-16">
               <div className="w-7 h-7 rounded-full border-2 border-marca-500 border-t-transparent animate-spin" />
             </div>
           }>
-            <Analisis alVerMovimiento={setViendo} alVerConsejero={() => setSolapa('consejero')} />
+            <Analisis
+              alVerMovimiento={setViendo}
+              alVerConsejero={(pregunta?: string) => {
+                setPreguntaConsejero(pregunta ?? null);
+                setSolapa('consejero');
+              }}
+            />
           </Suspense>
         )}
       </AppLayout>

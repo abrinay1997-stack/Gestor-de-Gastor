@@ -270,13 +270,19 @@ async function main() {
   ok('LA FOTO DE LA FACTURA LLEGA A CLAUDE COMO IMAGEN', bloque?.type === 'image' && bloque.source?.media_type === 'image/jpeg', JSON.stringify(bloque).slice(0, 100));
 
   console.log('\n4c. Lo que escribe solo, conversaciones y avisos');
-  const mSem = claudeDeMentira([{ textoPlano: 'Esta semana: cuiden los regalos.' }]);
+  const jsonSem = JSON.stringify({ consejos: [
+    { titulo: '⚠️ Regalos altos', texto: 'Van $80 en regalos.', accion: 'Pon un tope.' },
+    { titulo: '✅ Ahorro', texto: 'Ahorros creció $20.', accion: '' }] });
+  const mSem = claudeDeMentira([{ textoPlano: jsonSem }, { textoPlano: 'Texto suelto.' }]);
   await new Promise((r) => mSem.servidor.listen(8861, r));
   const sem1 = await pedir('/api/consejo/semana?offset=300');
   const sem2 = await pedir('/api/consejo/semana?offset=300');
+  const sem3 = await pedir('/api/consejo/semana?offset=300&nuevo=1');
   mSem.servidor.close();
-  ok('escribe el consejo de la semana', sem1.datos?.texto === 'Esta semana: cuiden los regalos.', JSON.stringify(sem1.datos));
-  ok('Y NO LO PAGA DOS VECES', mSem.recibido.length === 1 && sem2.datos?.texto === sem1.datos.texto, mSem.recibido.length);
+  ok('escribe los consejos de la semana, separados',
+    sem1.datos?.consejos?.length === 2 && sem1.datos.consejos[0].titulo === '⚠️ Regalos altos', JSON.stringify(sem1.datos));
+  ok('Y NO LO PAGA DOS VECES', mSem.recibido.length === 1 && sem2.datos?.consejos?.[0]?.texto === 'Van $80 en regalos.', mSem.recibido.length);
+  ok('«Actualizar» tocado enseguida no vuelve a pagar', mSem.recibido.length === 1 && sem3.datos?.consejos?.length === 2, mSem.recibido.length);
 
   const idc = crypto.randomUUID();
   await pedir(`/api/consejo/conversaciones/${idc}`, { method: 'PUT', body: JSON.stringify({ mensajes: [

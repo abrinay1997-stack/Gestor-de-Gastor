@@ -20,6 +20,7 @@ import {
 import { HeroPatrimonio } from './Inicio.tsx';
 import { useDescartar } from './Ajustes.tsx';
 import { cn } from '../lib/utils.ts';
+import { MontoAnimado } from '../components/ui/numero.tsx';
 
 /** Renglones de «Cuadrar con el banco» que se ven antes de pedir más. */
 const RENGLONES = 30;
@@ -102,11 +103,11 @@ export function Cuentas() {
               <div className="grid grid-cols-2 gap-3 mt-4 pt-3.5 border-t borde">
                 <div>
                   <p className="t-nota txt-3 mb-0.5">Tienes</p>
-                  <p className="t-seccion font-semibold tabular txt">{formatMonto(totalActivos, moneda)}</p>
+                  <p className="t-seccion font-semibold tabular txt"><MontoAnimado minor={totalActivos} moneda={moneda} /></p>
                 </div>
                 <div>
                   <p className="t-nota txt-3 mb-0.5">Debes</p>
-                  <p className="t-seccion font-semibold tabular txt">{formatMonto(totalPasivos, moneda)}</p>
+                  <p className="t-seccion font-semibold tabular txt"><MontoAnimado minor={totalPasivos} moneda={moneda} /></p>
                 </div>
               </div>
             ) : undefined}
@@ -160,7 +161,7 @@ function Grupo({ titulo, cuentas, alTocar, members }: {
                     't-fila font-semibold tabular shrink-0',
                     c.balanceMinor < 0 ? 'text-red-500' : 'txt',
                   )}>
-                    {formatMonto(c.balanceMinor, c.currency)}
+                    <MontoAnimado minor={c.balanceMinor} moneda={c.currency} />
                   </p>
                 </div>
                 <p className="t-nota txt-3 truncate mt-0.5">
