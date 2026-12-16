@@ -76,6 +76,19 @@
       --tinte-tinta: #ffffff;
     }
 
+  /* Navideño: noche de pino. Por debajo es el modo oscuro (data-tema="oscuro",
+     ver src/lib/tema.ts), así que hereda todo lo del oscuro y solo cambia la
+     paleta: fondo verde muy profundo, tarjetas de pino y un texto cálido. */
+  :root[data-temporada='navidad'] {
+    --fondo: #06120c;
+    --superficie: #0f2219;
+    --superficie-2: #173126;
+    --borde: #234536;
+    --texto: #f7f2e8;
+    --texto-2: #c3cdc4;
+    --texto-3: #a2b2a6;
+  }
+
   html {
     /* Evita el zoom automatico de iOS al enfocar un input. */
     -webkit-text-size-adjust: 100%;
@@ -663,4 +676,40 @@
     transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.2s ease, visibility 0s 0.28s;
   }
   :root[data-escribiendo] .compositor { bottom: calc(var(--piso) + 0.375rem); }
+}
+
+/* Nieve del navideño: dos capas de copos que caen lento detrás de todo. No
+   se tocan (pointer-events: none) y con movimiento reducido se quedan
+   quietas. */
+:root[data-temporada='navidad'] body::before,
+:root[data-temporada='navidad'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-repeat: repeat;
+}
+:root[data-temporada='navidad'] body::before {
+  background-image:
+    radial-gradient(3px 3px at 20px 30px, rgb(255 255 255 / 0.85), transparent 60%),
+    radial-gradient(2.5px 2.5px at 120px 80px, rgb(255 255 255 / 0.7), transparent 60%),
+    radial-gradient(3px 3px at 200px 160px, rgb(255 255 255 / 0.75), transparent 60%),
+    radial-gradient(2.5px 2.5px at 60px 210px, rgb(255 255 255 / 0.6), transparent 60%);
+  background-size: 240px 240px;
+  animation: nieve 26s linear infinite;
+}
+:root[data-temporada='navidad'] body::after {
+  background-image:
+    radial-gradient(4.5px 4.5px at 50px 60px, rgb(255 255 255 / 0.5), transparent 60%),
+    radial-gradient(4px 4px at 250px 190px, rgb(255 255 255 / 0.45), transparent 60%),
+    radial-gradient(4.5px 4.5px at 160px 300px, rgb(255 255 255 / 0.4), transparent 60%);
+  background-size: 340px 340px;
+  animation: nieve-lenta 40s linear infinite;
+}
+@keyframes nieve { from { background-position: 0 0; } to { background-position: 40px 240px; } }
+@keyframes nieve-lenta { from { background-position: 0 0; } to { background-position: -60px 340px; } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-temporada='navidad'] body::before,
+  :root[data-temporada='navidad'] body::after { animation: none; }
 }

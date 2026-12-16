@@ -25,9 +25,10 @@ import { useConfirmar } from '../components/ui/confirmar.tsx';
 import { PagosHabituales } from './ajustes/PagosHabituales.tsx';
 import { ConexionesIA } from './ajustes/ConexionesIA.tsx';
 import { cn } from '../lib/utils.ts';
+import { aplicarTema, esNavidad, temaEfectivo } from '../lib/tema.ts';
 
 type Hoja1 = null | 'invitar' | 'password' | 'presupuestos' | 'presupuesto' | 'movimientos'
-  | 'habituales' | 'categorias' | 'entidades' | 'perfil' | 'inicio' | 'papelera' | 'ia';
+  | 'habituales' | 'categorias' | 'entidades' | 'perfil' | 'inicio' | 'papelera' | 'ia' | 'temas';
 
 /** El consejero ya no vive aca: tiene su lugar en la barra de abajo. */
 export function Ajustes() {
@@ -82,12 +83,16 @@ export function Ajustes() {
         )}
       </Tarjeta>
 
-      <SelectorTema />
-
       {/* Todo lo que no es el dia a dia vive aca, en una sola lista. Antes
           los presupuestos y los pagos habituales eran dos tarjetas abiertas
           que empujaban el resto de los ajustes fuera de la pantalla. */}
       <Tarjeta className="p-0 overflow-hidden">
+        <Opcion
+          icono="palette"
+          titulo="Temas"
+          detalle={TEMA_LABEL[temaEfectivo(me?.theme ?? 'auto')]}
+          alTocar={() => setHoja('temas')}
+        />
         <Opcion
           icono="scale"
           titulo="Presupuestos"
@@ -175,6 +180,7 @@ export function Ajustes() {
       <HojaPapelera abierta={hoja === 'papelera'} alCerrar={() => setHoja(null)} />
       <HojaCategorias abierta={hoja === 'categorias'} alCerrar={() => setHoja(null)} />
       <ConexionesIA abierta={hoja === 'ia'} alCerrar={() => setHoja(null)} />
+      <HojaTemas abierta={hoja === 'temas'} alCerrar={() => setHoja(null)} />
     </div>
   );
 }
@@ -1609,56 +1615,73 @@ function exportarCsv(
   }
 }
 
-const ICONO_TEMA: Record<Tema, string> = { auto: 'sun-moon', claro: 'sun', oscuro: 'moon' };
+const ICONO_TEMA: Record<Tema, string> = { auto: 'sun-moon', claro: 'sun', oscuro: 'moon', navidad: 'tree-pine' };
+
+const DETALLE_TEMA: Record<Tema, string> = {
+  auto: 'Sigue al teléfono',
+  claro: 'Siempre claro',
+  oscuro: 'Siempre oscuro',
+  navidad: 'Solo del 24 de diciembre al 1 de enero',
+};
 
 /**
- * El tema, a la vista en Ajustes. Antes estaba escondido dentro de «Tu
- * perfil» y había que guardar el perfil para que cambiara. Ahora se toca y se
- * aplica al instante. Se guarda en tu perfil, no en el teléfono: cada uno
- * puede tener el suyo y te sigue a donde entres.
+ * Los temas. Se toca uno y la app cambia al instante; se guarda en tu perfil,
+ * no en el teléfono, así que cada uno tiene el suyo y te sigue a donde entres.
+ *
+ * El navideño se pone solo del 24 al 31 de diciembre, encima de lo que hayan
+ * elegido, y el 1 de enero vuelve lo de siempre. También se puede elegir a
+ * mano.
  */
-function SelectorTema() {
+function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => void }) {
   const { me, guardarPerfil, avisar } = useStore();
   const actual = me?.theme ?? 'auto';
   const [elegido, setElegido] = useState<Tema>(actual);
   useEffect(() => { setElegido(actual); }, [actual]);
+  const navidadAhora = esNavidad();
 
   async function elegir(t: Tema) {
     if (t === elegido) return;
     const antes = elegido;
     setElegido(t);
-    // Se ve el cambio ya, sin esperar al servidor.
-    const raiz = document.documentElement;
-    if (t === 'auto') raiz.removeAttribute('data-tema'); else raiz.setAttribute('data-tema', t);
+    // Se ve ya, sin esperar al servidor.
+    aplicarTema(temaEfectivo(t));
     try {
       await guardarPerfil({ theme: t });
     } catch (e) {
       setElegido(antes);
-      if (antes === 'auto') raiz.removeAttribute('data-tema'); else raiz.setAttribute('data-tema', antes);
+      aplicarTema(temaEfectivo(antes));
       avisar(e instanceof Error ? e.message : 'No se pudo cambiar el tema');
     }
   }
 
   return (
-    <Tarjeta>
-      <h2 className="t-seccion font-semibold txt mb-3">Tema</h2>
-      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Tema">
-        {TEMAS.map((t) => (
-          <button
-            key={t}
-            role="radio"
-            aria-checked={elegido === t}
-            onClick={() => void elegir(t)}
-            className={cn(
-              'min-h-16 rounded-2xl flex flex-col items-center justify-center gap-1.5 border transition-all active:scale-[0.97]',
-              elegido === t ? 'bg-marca-600 text-white border-transparent' : 'superficie-2 borde txt-2',
-            )}
-          >
-            <Icono nombre={ICONO_TEMA[t]} size={20} />
-            <span className="t-nota font-medium">{TEMA_LABEL[t]}</span>
-          </button>
-        ))}
+    <Hoja abierta={abierta} alCerrar={alCerrar} titulo="Temas">
+      <div className="space-y-4">
+        {navidadAhora && (
+          <p className="t-nota txt-2 superficie-2 rounded-2xl px-4 py-3 leading-relaxed">
+            🎄 Hasta el 31 de diciembre está puesto el navideño. El 1 de enero
+            vuelve el que elijas acá.
+          </p>
+        )}
+        <div className="rounded-2xl superficie-2 overflow-hidden" role="radiogroup" aria-label="Tema">
+          {TEMAS.map((t) => (
+            <button
+              key={t}
+              role="radio"
+              aria-checked={elegido === t}
+              onClick={() => void elegir(t)}
+              className="w-full flex items-center gap-3 px-4 min-h-14 text-left border-b borde last:border-b-0 active:opacity-70 transition-opacity"
+            >
+              <Icono nombre={ICONO_TEMA[t]} size={19} className="txt-2 shrink-0" />
+              <span className="flex-1 min-w-0">
+                <span className="block t-fila font-medium txt">{TEMA_LABEL[t]}</span>
+                <span className="block t-nota txt-3">{DETALLE_TEMA[t]}</span>
+              </span>
+              {elegido === t && <Icono nombre="check" size={18} className="text-marca-600 dark:text-marca-500 shrink-0" />}
+            </button>
+          ))}
+        </div>
       </div>
-    </Tarjeta>
+    </Hoja>
   );
 }
