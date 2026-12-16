@@ -67,6 +67,9 @@ export function TarjetaObjetivo() {
   const [tipo, setTipo] = useState('ahorrar');
   const [detalle, setDetalle] = useState('');
   const [meta, setMeta] = useState('');
+  // Se plantea una vez al mes y después solo se consulta: cerrada por
+  // defecto, se abre al tocarla.
+  const [abierta, setAbierta] = useState(false);
 
   // Si ya estaba precargado no se vuelve a pedir al entrar; igual se refresca
   // por detrás, por si el otro teléfono cambió algo.
@@ -153,11 +156,35 @@ export function TarjetaObjetivo() {
   const quien = (id: string) => members.find((m) => m.id === id)?.displayName ?? '';
   const obj = OBJETIVOS.find((o) => o.id === objetivo?.tipo);
 
+  // Lo que se ve con la tarjeta cerrada: dónde van, en una línea.
+  const estado = !conciliacion ? 'Falta ponerse al día'
+    : !objetivo ? 'Falta elegir el objetivo'
+      : `${obj?.emoji ?? ''} ${obj?.etiqueta ?? ''}${objetivo.metaMinor ? ` · ${formatMonto(objetivo.metaMinor, moneda)}` : ''}${plan ? '' : ' · falta el plan'}`;
+
   return (
     <Tarjeta>
-      <h2 className="t-seccion font-semibold txt mb-3 first-letter:uppercase">
-        Objetivo de {nombreMes(mes)}
-      </h2>
+      <button
+        type="button"
+        onClick={() => setAbierta((a) => !a)}
+        aria-expanded={abierta}
+        className="w-full flex items-center gap-3 text-left -my-1 py-1"
+      >
+        <div className="flex-1 min-w-0">
+          <h2 className="t-seccion font-semibold txt first-letter:uppercase">
+            Objetivo de {nombreMes(mes)}
+          </h2>
+          {!abierta && <p className="t-nota txt-3 truncate mt-0.5">{estado.trim()}</p>}
+        </div>
+        <Icono
+          nombre="chevron-down"
+          size={20}
+          className={cn('txt-3 shrink-0 transition-transform duration-300', abierta && 'rotate-180')}
+        />
+      </button>
+
+      <div className={cn('grid transition-[grid-template-rows] duration-300 ease-out', abierta ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
+      <div className="overflow-hidden" inert={!abierta}>
+      <div className="pt-3">
 
       {/* 1. Conciliar */}
       <Paso hecho={Boolean(conciliacion)} numero={1} titulo="Estamos al día">
@@ -329,6 +356,9 @@ export function TarjetaObjetivo() {
           </div>
         )}
       </Paso>
+      </div>
+      </div>
+      </div>
     </Tarjeta>
   );
 }

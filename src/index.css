@@ -603,6 +603,29 @@
   }
 }
 
+/* El compositor del consejero es de vidrio, como las barras: deja ver lo que
+   pasa por debajo, desenfocado, en vez de un bloque sólido. */
+.compositor-vidrio {
+  background: var(--fondo);
+  background: color-mix(in srgb, var(--fondo) 55%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+  /* Sin borde duro arriba: el vidrio se funde con lo que pasa por detrás. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 8px);
+  mask-image: linear-gradient(to bottom, transparent, #000 8px);
+}
+.campo-vidrio {
+  background: var(--superficie);
+  background: color-mix(in srgb, var(--superficie) 60%, transparent);
+}
+@media (min-width: 768px) {
+  .compositor-vidrio { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-mask-image: none; mask-image: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .compositor-vidrio { background: var(--fondo); -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-mask-image: none; mask-image: none; }
+  .campo-vidrio { background: var(--superficie); }
+}
+
 /* El compositor del consejero llega hasta el borde de abajo: la barra flota
    encima y, aunque se achique al desplazarse, no queda un hueco por donde se
    vea la conversacion. */
