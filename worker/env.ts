@@ -23,4 +23,12 @@ export interface Env {
    * un servidor de mentira, sin gastar ni necesitar una clave de verdad.
    */
   ANTHROPIC_BASE_URL?: string;
+  /**
+   * Clave de Meta Model API (Muse Ember / Spark). Si está, el consejero usa
+   * Meta en vez de Claude. Se carga como secreto en Cloudflare con este
+   * nombre exacto: `wrangler secret put MODEL_API_KEY`.
+   */
+  MODEL_API_KEY?: string;
+  /** Modelo a usar, si no es el de fábrica (claude-opus-5-5 o muse-ember-1.1). */
+  AI_MODEL?: string;
 }

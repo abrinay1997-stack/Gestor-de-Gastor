@@ -881,7 +881,7 @@ export function CargaRapida({ abierta, alCerrar, editando }: {
 
         {/* Quién lo hizo. Solo aparece si son dos o mas: con una sola persona
             la pregunta no tiene sentido. */}
-        {members.length > 1 && !esTransferencia && (
+        {members.length > 1 && (
           <div>
             <span className="block t-nota font-medium txt-2 mb-2">Quién lo hizo</span>
             <div className="flex gap-2">

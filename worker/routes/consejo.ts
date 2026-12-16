@@ -43,7 +43,9 @@ import { TxType, type Transaction } from '../../shared/types.ts';
 import { ESTADO, SEPARADOR, soloTexto, type Propuesta } from '../../shared/propuestas.ts';
 import { reglaDe, primeraFecha, type Frecuencia } from '../../shared/recurrencia.ts';
 
-const MODELO = 'claude-opus-5-5';
+const MODELO_CLAUDE = 'claude-opus-5-5';
+/** El de Meta si se carga MODEL_API_KEY y no se elige otro con AI_MODEL. */
+const MODELO_META = 'muse-ember-1.1';
 
 /** Cuantas veces puede pedir detalle antes de tener que responder. */
 const MAX_VUELTAS = 4;
@@ -793,17 +795,49 @@ async function proponer(
   return 'Herramienta desconocida.';
 }
 
-/** El cliente de Claude, o null si el consejero no está configurado. */
-function clienteDe(env: Env): Anthropic | null {
+/**
+ * Con qué IA habla el consejero.
+ *
+ * - Si está `MODEL_API_KEY` (Meta Model API), usa Meta: su endpoint
+ *   `/v1/messages` acepta el mismo formato que Claude —herramientas, fotos y
+ *   streaming—, así que el resto del archivo no cambia. Modelo por defecto:
+ *   Muse Ember; `AI_MODEL` elige otro (por ejemplo `muse-spark-1.3`).
+ * - Si no, Claude con `ANTHROPIC_API_KEY`.
+ * - Sin ninguna de las dos, null: el consejero queda apagado.
+ *
+ * Meta rechaza los campos que no conoce (`output_config`, el pensamiento
+ * adaptativo), por eso `extras` solo lleva algo cuando es Claude.
+ */
+interface Proveedor {
+  cliente: Anthropic;
+  modelo: string;
+  esMeta: boolean;
+  extras: (esfuerzo: 'low' | 'medium') => Record<string, unknown>;
+}
+
+function clienteDe(env: Env): Proveedor | null {
+  if (env.MODEL_API_KEY) {
+    return {
+      cliente: new Anthropic({ authToken: env.MODEL_API_KEY, apiKey: null, baseURL: 'https://api.meta.ai' }),
+      modelo: env.AI_MODEL || MODELO_META,
+      esMeta: true,
+      extras: () => ({}),
+    };
+  }
   if (!env.ANTHROPIC_API_KEY) return null;
-  return new Anthropic({
-    apiKey: env.ANTHROPIC_API_KEY,
-    ...(env.ANTHROPIC_BASE_URL ? { baseURL: env.ANTHROPIC_BASE_URL } : {}),
-  });
+  return {
+    cliente: new Anthropic({
+      apiKey: env.ANTHROPIC_API_KEY,
+      ...(env.ANTHROPIC_BASE_URL ? { baseURL: env.ANTHROPIC_BASE_URL } : {}),
+    }),
+    modelo: env.AI_MODEL || MODELO_CLAUDE,
+    esMeta: false,
+    extras: (esfuerzo) => ({ thinking: { type: 'adaptive' }, output_config: { effort: esfuerzo } }),
+  };
 }
 
 /** El system: instrucciones fijas y, al final y en cache, los números de hoy. */
-function sistemaPara(resumen: Record<string, unknown>): Anthropic.TextBlockParam[] {
+function sistemaPara(resumen: Record<string, unknown>, esMeta = false): Anthropic.TextBlockParam[] {
   return [
     { type: 'text', text: INSTRUCCIONES },
     {
@@ -811,7 +845,8 @@ function sistemaPara(resumen: Record<string, unknown>): Anthropic.TextBlockParam
       // instrucciones y el contexto no cambian entre turnos.
       type: 'text',
       text: `NÚMEROS DE ESTE HOGAR, AL DÍA DE HOY:\n\n${JSON.stringify(resumen)}`,
-      cache_control: { type: 'ephemeral' },
+      // Meta solo acepta texto en el system, sin marcas de cache.
+      ...(esMeta ? {} : { cache_control: { type: 'ephemeral' as const } }),
     },
   ];
 }
@@ -823,21 +858,21 @@ const offsetDe = (v: unknown) => {
 
 /** El error de Claude, dicho para una persona y no para un programador. */
 function motivoDe(e: unknown): string {
-  if (e instanceof Anthropic.AuthenticationError) return 'La clave de Claude no es válida.';
+  if (e instanceof Anthropic.AuthenticationError) return 'La clave de la IA no es válida.';
   if (e instanceof Anthropic.RateLimitError) return 'Demasiadas preguntas seguidas. Prueba de nuevo en un minuto.';
-  if (e instanceof Anthropic.APIConnectionError) return 'No pude conectarme con Claude. Revisa la conexión y prueba de nuevo.';
-  if (e instanceof Anthropic.APIError && (e.status ?? 0) >= 500) return 'Claude no está respondiendo ahora. Prueba de nuevo en un rato.';
+  if (e instanceof Anthropic.APIConnectionError) return 'No pude conectarme con la IA. Revisa la conexión y prueba de nuevo.';
+  if (e instanceof Anthropic.APIError && (e.status ?? 0) >= 500) return 'La IA no está respondiendo ahora. Prueba de nuevo en un rato.';
   return 'No pude responder esta vez. Prueba de nuevo.';
 }
 
 export async function preguntar(
   req: Request, env: Env, sesion: Sesion,
 ): Promise<Response> {
-  const cliente = clienteDe(env);
-  if (!cliente) {
+  const proveedor = clienteDe(env);
+  if (!proveedor) {
     return error(
-      'El consejero no está configurado. Falta cargar la clave con '
-      + '`wrangler secret put ANTHROPIC_API_KEY`.',
+      'El consejero no está configurado. Falta cargar la clave de la IA '
+      + '(MODEL_API_KEY de Meta o ANTHROPIC_API_KEY de Claude) en Cloudflare.',
       503,
     );
   }
@@ -919,16 +954,14 @@ export async function preguntar(
       await estado(conFoto ? 'Leyendo la foto…' : 'Revisando sus números…');
       for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta += 1) {
         let escribioEnEsta = false;
-        const corriente = cliente.messages.stream({
-          model: MODELO,
+        const corriente = proveedor.cliente.messages.stream({
+          model: proveedor.modelo,
           // Techo de TODO lo que genera, y pensar gasta de este mismo
           // presupuesto. Alto no cuesta nada: solo se paga lo que sale.
           max_tokens: 16000,
-          thinking: { type: 'adaptive' },
-          // Explicito: en este modelo el default es medium, pero mejor que no
-          // dependa de un default que puede cambiar.
-          output_config: { effort: 'medium' },
-          system: sistemaPara(resumen),
+          // Con Claude: pensamiento adaptativo y esfuerzo medio explícitos.
+          ...proveedor.extras('medium'),
+          system: sistemaPara(resumen, proveedor.esMeta),
           messages: mensajes,
           tools: HERRAMIENTAS,
         });
@@ -1028,7 +1061,7 @@ export async function preguntar(
 
 /** Si el consejero esta disponible, para que la pantalla no ofrezca algo roto. */
 export const estado = async (_r: Request, env: Env, _s: Sesion) =>
-  json({ disponible: Boolean(env.ANTHROPIC_API_KEY) });
+  json({ disponible: Boolean(env.MODEL_API_KEY || env.ANTHROPIC_API_KEY) });
 
 // ---------------------------------------------------------------------------
 // Lo que escribe solo: el consejo de la semana y el comentario del cierre
@@ -1060,20 +1093,19 @@ async function guardadoOGenerado(
   ).bind(c.householdId, clave).first<{ texto: string; created_at: number }>();
   if (fila && (vence === null || Date.now() - fila.created_at < vence)) return fila.texto;
 
-  const cliente = clienteDe(c.env);
-  if (!cliente) return fila?.texto ?? null;
+  const proveedor = clienteDe(c.env);
+  if (!proveedor) return fila?.texto ?? null;
   const resumen = await resumenDelHogar(c.env, c.householdId, c.memberId, c.offsetMin);
   if (!resumen) return null;
   // Lo lee la pareja, no quien abrio primero la app esa semana.
   delete resumen.quienPregunta;
 
   try {
-    const r = await cliente.messages.create({
-      model: MODELO,
+    const r = await proveedor.cliente.messages.create({
+      model: proveedor.modelo,
       max_tokens: 4000,
-      thinking: { type: 'adaptive' },
-      output_config: { effort: 'low' },
-      system: sistemaPara(resumen),
+      ...proveedor.extras('low'),
+      system: sistemaPara(resumen, proveedor.esMeta),
       messages: [{ role: 'user', content: pedido }],
     });
     if (r.stop_reason === 'refusal') return fila?.texto ?? null;

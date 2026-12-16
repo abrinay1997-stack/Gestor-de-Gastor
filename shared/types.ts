@@ -539,7 +539,7 @@ export const SECCION_MOVIMIENTOS_LABEL: Record<SeccionMovimientos, string> = {
 export const SECCION_LABEL: Record<SeccionInicio, string> = {
   'resumen': 'Balance del mes',
   'patrimonio': 'Patrimonio',
-  'quien-gasto': 'Quién gastó',
+  'quien-gasto': 'Quién gastó y quién trajo',
   'presupuestos': 'Presupuestos',
   'por-categoria': 'En qué se fue',
   'pagos-habituales': 'Pagos habituales',

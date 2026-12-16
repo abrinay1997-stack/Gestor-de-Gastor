@@ -52,7 +52,7 @@ function Ingreso() {
   }
 
   return (
-    <Marco titulo="Nuestros gastos" subtitulo="Entra con tu email y contraseña.">
+    <Marco titulo="Economy" subtitulo="Entra con tu email y contraseña.">
       <form onSubmit={enviar} className="space-y-3">
         <Campo
           type="email"
