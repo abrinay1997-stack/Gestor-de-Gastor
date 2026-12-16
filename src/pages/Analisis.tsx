@@ -133,7 +133,7 @@ export function Analisis() {
   const delMesTodas = useMemo(() => todos.filter((t) => dentroDe(t.date, periodo)), [todos, periodo]);
 
   const tarjetaCategorias = torta.length > 0 && (
-    <Tarjeta>
+    <Tarjeta borde={5}>
       <h2 className="t-seccion font-semibold txt mb-3.5">Gastos por categoría</h2>
       <div className="h-56 relative">
         <ResponsiveContainer width="100%" height="100%">
@@ -201,13 +201,13 @@ export function Analisis() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3">
-            <Tarjeta principal className="p-4">
+            <Tarjeta principal borde={4} emoji={4} className="p-4">
               <p className="t-nota txt-2 mb-1">Entró</p>
               <p className="t-monto font-semibold tabular text-marca-600 dark:text-marca-500">
                 <MontoAnimado minor={resumen.ingresoMinor} moneda={moneda} compacto />
               </p>
             </Tarjeta>
-            <Tarjeta className="p-4">
+            <Tarjeta borde={0} className="p-4">
               <p className="t-nota txt-2 mb-1">Salió</p>
               {/* Neutro, no rojo. Gastar no es un problema: es para lo que esta
                   la plata. El rojo se guarda para lo que si lo es. */}
@@ -220,7 +220,7 @@ export function Analisis() {
           {tarjetaCategorias}
 
           {members.length > 1 && (
-            <Tarjeta>
+            <Tarjeta borde={null}>
               <h2 className="t-seccion font-semibold txt mb-3.5">Comparativa</h2>
               <div className="space-y-3">
                 {personas.map(({ member, resumen: r }) => (
@@ -317,7 +317,7 @@ export function Analisis() {
       <GraficoPatrimonio />
 
       {conMovs.length > 1 && (
-        <Tarjeta>
+        <Tarjeta borde={null}>
           <div className="flex items-baseline justify-between gap-3 mb-3.5">
             <h2 className="t-seccion font-semibold txt">Últimos 6 meses</h2>
             <div className="flex items-center gap-3 t-nota txt-3 shrink-0">

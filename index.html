@@ -19,6 +19,13 @@
     <meta name="robots" content="noindex, nofollow" />
   </head>
   <body>
+    <!-- Los pelitos de la guirnalda de pino del tema navideño (ver index.css). -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+      <filter id="pelitos-pino" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="ruido" />
+        <feDisplacementMap in="SourceGraphic" in2="ruido" scale="7" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </svg>
     <!-- Pantalla de entrada: el icono mientras carga, y se va con un fundido
          cuando la app ya tiene sus datos (ver src/lib/entrada.ts). -->
     <div id="entrada" aria-hidden="true">

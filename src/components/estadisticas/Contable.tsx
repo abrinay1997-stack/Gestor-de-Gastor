@@ -113,6 +113,22 @@ export function categoriaQueMasCrecio(
   return mejor;
 }
 
+/** La categoría con más gasto en el mes, contando todo. */
+export function categoriaConMasGasto(movs: Transaction[], mes: string, categories: Category[]) {
+  const [ini, fin] = rangoMes(mes);
+  const tot = new Map<string, number>();
+  for (const t of movs) {
+    if (t.type !== TxType.GASTO || !t.categoryId || t.date < ini || t.date > fin) continue;
+    tot.set(t.categoryId, (tot.get(t.categoryId) ?? 0) + t.amountMinor);
+  }
+  let mejor: { category: Category; totalMinor: number } | null = null;
+  for (const [id, total] of tot) {
+    const category = categories.find((c) => c.id === id);
+    if (category && (!mejor || total > mejor.totalMinor)) mejor = { category, totalMinor: total };
+  }
+  return mejor;
+}
+
 /**
  * La plata para gastar hasta el próximo cobro.
  *
@@ -186,6 +202,9 @@ export function TarjetaComoVa({ mes, movs }: { mes: string; movs: Transaction[] 
     [movs, transactions, accounts, adjustments, mes],
   );
   const r = useMemo(() => ritmoDelMes(movs, mes), [movs, mes]);
+  // Si ninguna categoría subió contra lo usual, el cuadrito muestra igual
+  // dónde se fue más plata este mes, para que la grilla no quede coja.
+  const masGasto = useMemo(() => (crecio ? null : categoriaConMasGasto(movs, mes, categoriasTodas)), [crecio, movs, mes, categoriasTodas]);
   const compacto = (minor: number) => formatMonto(minor, moneda, { compacto: true });
 
   // Contra lo normal se compara lo que va a salir en el mes entero, no lo que
@@ -199,7 +218,8 @@ export function TarjetaComoVa({ mes, movs }: { mes: string; movs: Transaction[] 
       <h2 className="t-seccion font-semibold txt mb-3">
         {r.actual ? 'Cómo va el mes' : `Cómo fue ${nombreMes(mes)}`}
       </h2>
-      <div className="grid grid-cols-2 gap-2">
+      {/* Si quedan impares, el último ocupa la fila entera: nada de huecos. */}
+      <div className="grid grid-cols-2 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2">
         {r.actual ? (
           <Dato
             etiqueta="A este ritmo salen"
@@ -239,11 +259,17 @@ export function TarjetaComoVa({ mes, movs }: { mes: string; movs: Transaction[] 
             color={plata.porDiaMinor === 0 ? 'text-red-500' : undefined}
           />
         )}
-        {crecio && (
+        {crecio ? (
           <Dato
             etiqueta="Gastaron más en"
             valor={crecio.category.name}
             detalle={`+${compacto(crecio.subioMinor)} de lo usual`}
+          />
+        ) : (
+          <Dato
+            etiqueta="Gastaron más en"
+            valor={masGasto?.category.name ?? '—'}
+            detalle={masGasto ? `${compacto(masGasto.totalMinor)} este mes` : undefined}
           />
         )}
         {plata?.cobro && (
@@ -291,7 +317,7 @@ export function TarjetaEconomias({ movs }: { movs: Transaction[] }) {
   const compacto = (minor: number) => formatMonto(minor, moneda, { compacto: true });
 
   return (
-    <Tarjeta>
+    <Tarjeta borde={null}>
       <h2 className="t-seccion font-semibold txt mb-3">Economías</h2>
       <div className="space-y-3">
         {filas.map((r) => (

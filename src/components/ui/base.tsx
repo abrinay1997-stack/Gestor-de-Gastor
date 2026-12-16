@@ -113,13 +113,17 @@ export function Selector({
 let siguienteBorde = 0;
 let siguienteEmoji = 0;
 
-export function Tarjeta({ className, children, onClick, principal }: {
+export function Tarjeta({ className, children, onClick, principal, borde: bordeFijo, emoji: emojiFijo }: {
   className?: string; children: ReactNode; onClick?: () => void;
   /** La tarjeta principal de la pantalla: en temporada lleva emoji. */
   principal?: boolean;
+  /** Un borde de temporada fijo (0–5), o null para dejarla sin contorno. */
+  borde?: number | null;
+  /** Un emoji de temporada fijo (0–9) para una principal. */
+  emoji?: number;
 }) {
-  const [borde] = useState(() => siguienteBorde++ % 6);
-  const [emoji] = useState(() => (principal ? siguienteEmoji++ % 10 : undefined));
+  const [borde] = useState(() => (bordeFijo !== undefined ? bordeFijo ?? undefined : siguienteBorde++ % 6));
+  const [emoji] = useState(() => (emojiFijo ?? (principal ? siguienteEmoji++ % 10 : undefined)));
   return (
     <div
       className={cn('tarjeta superficie borde border rounded-3xl p-5 shadow-[var(--shadow-tarjeta)]', className)}
@@ -127,6 +131,7 @@ export function Tarjeta({ className, children, onClick, principal }: {
       data-emoji={emoji}
       onClick={onClick}
     >
+      {borde === 5 && <><span className="guirnalda" aria-hidden /><span className="luces" aria-hidden /></>}
       {children}
     </div>
   );

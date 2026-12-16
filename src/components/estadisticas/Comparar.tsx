@@ -56,7 +56,7 @@ export function TarjetaCategoriasContraAnterior({ mes, movs }: { mes: string; mo
   if (grupos.length === 0) return null;
 
   return (
-    <Tarjeta>
+    <Tarjeta borde={null}>
       <div className="flex items-baseline gap-2 mb-2">
         <h2 className="flex-1 min-w-0 t-seccion font-semibold txt truncate">Categorías</h2>
         <span className={cn(COL, 't-nota txt-3')}>{capital(nombreMes(antes))}</span>
@@ -132,7 +132,7 @@ export function TarjetaJarrasEstadistica() {
   const C = 'w-[3.25rem] shrink-0 text-right tabular';
 
   return (
-    <Tarjeta>
+    <Tarjeta borde={null}>
       <div className="flex items-baseline gap-2 mb-2">
         <h2 className="flex-1 min-w-0 t-seccion font-semibold txt truncate">Jarras</h2>
         <span className={cn(C, 't-nota txt-3')}>Plan</span>
