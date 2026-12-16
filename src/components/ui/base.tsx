@@ -105,7 +105,7 @@ export function Selector({
 /**
  * Los adornos de los temas de temporada. Fuera de temporada no se ven.
  *
- * - El borde (data-borde) le toca a todas las tarjetas, rotando entre seis
+ * - El borde (data-borde) le toca a todas las tarjetas, rotando entre siete
  *   texturas a medida que se crean: así dos seguidas no se repiten.
  * - El emoji de la esquina (data-emoji) solo a las principales de cada
  *   pantalla, para no llenar todo de emojis.
@@ -117,12 +117,12 @@ export function Tarjeta({ className, children, onClick, principal, borde: bordeF
   className?: string; children: ReactNode; onClick?: () => void;
   /** La tarjeta principal de la pantalla: en temporada lleva emoji. */
   principal?: boolean;
-  /** Un borde de temporada fijo (0–5), o null para dejarla sin contorno. */
+  /** Un borde de temporada fijo (0–6), o null para dejarla sin contorno. */
   borde?: number | null;
   /** Un emoji de temporada fijo (0–9) para una principal. */
   emoji?: number;
 }) {
-  const [borde] = useState(() => (bordeFijo !== undefined ? bordeFijo ?? undefined : siguienteBorde++ % 6));
+  const [borde] = useState(() => (bordeFijo !== undefined ? bordeFijo ?? undefined : siguienteBorde++ % 7));
   const [emoji] = useState(() => (emojiFijo ?? (principal ? siguienteEmoji++ % 10 : undefined)));
   return (
     <div

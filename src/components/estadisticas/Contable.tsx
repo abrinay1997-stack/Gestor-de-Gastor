@@ -214,7 +214,7 @@ export function TarjetaComoVa({ mes, movs }: { mes: string; movs: Transaction[] 
   const diaCorto = (ms: number) => new Date(ms).toLocaleDateString('es', { day: 'numeric', month: 'short' });
 
   return (
-    <Tarjeta>
+    <Tarjeta borde={2}>
       <h2 className="t-seccion font-semibold txt mb-3">
         {r.actual ? 'Cómo va el mes' : `Cómo fue ${nombreMes(mes)}`}
       </h2>
