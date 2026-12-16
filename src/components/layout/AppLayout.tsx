@@ -62,6 +62,17 @@ export function AppLayout({ solapa, alCambiar, alAgregar, children }: {
   // cerca del tope siempre abierta, pide un viaje mínimo, y espera 150ms
   // entre cambios. Sin movimiento reducido: siempre expandida.
   const [compacto, setCompacto] = useState(false);
+  // Lo que mide la barra de abajo, en una variable de CSS: el compositor del
+  // consejero se apoya justo encima y la acompaña cuando se encoge.
+  const barraRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = barraRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const raiz = document.documentElement;
+    const ro = new ResizeObserver(() => raiz.style.setProperty('--alto-barra', `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => { ro.disconnect(); raiz.style.removeProperty('--alto-barra'); };
+  }, []);
   const ultimoY = useRef(0);
   const ultimoCambio = useRef(0);
 
@@ -266,7 +277,7 @@ export function AppLayout({ solapa, alCambiar, alAgregar, children }: {
         className="md:hidden fixed inset-x-0 flex justify-center px-3 max-[380px]:px-1.5 pointer-events-none z-30"
         style={{ bottom: 'var(--piso)' }}
       >
-        <div className={cn(
+        <div ref={barraRef} className={cn(
           'barra-flotante pointer-events-auto relative w-full max-w-[430px] rounded-[26px] px-1 max-[380px]:px-0.5',
           compacto ? 'py-0.5' : 'py-1.5',
         )}>
