@@ -21,6 +21,8 @@ import {
   TextoConsejero, cambiarPropuesta, marcarPropuesta, vencerPropuestas,
 } from '../components/consejero/TextoConsejero.tsx';
 import { cn } from '../lib/utils.ts';
+import { TarjetaConsejero } from '../components/consejero/TarjetaConsejero.tsx';
+import { TarjetaObjetivo } from '../components/plan/TarjetaObjetivo.tsx';
 
 interface Mensaje {
   rol: 'yo' | 'claude';
@@ -337,6 +339,15 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
       </Hoja>
 
       {mensajes.length === 0 ? (
+        <>
+        {/* El objetivo del mes y los avisos viven acá, junto al que los
+            escribe, y en ningún otro lado. */}
+        <TarjetaObjetivo />
+        <TarjetaConsejero
+          alVerMovimiento={alVerMovimiento}
+          alPreguntar={(p) => { if (p) void enviar(p); }}
+          conEnlace={false}
+        />
         <Tarjeta className="space-y-2.5">
           <p className="t-fila txt-2 leading-relaxed mb-3">
             Preguntale lo que le preguntarías a alguien que tiene tus cuentas
@@ -352,6 +363,7 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
             </button>
           ))}
         </Tarjeta>
+        </>
       ) : (
         <div className="space-y-3">
           {mensajes.map((m, i) => (

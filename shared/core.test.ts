@@ -33,7 +33,7 @@ const cuenta = (p: Partial<Account>): Account => ({
 
 const jarra = (id: string, bp: number, orden: number, acumula = false, extra: Partial<Jar> = {}): Jar => ({
   id, householdId: 'h', name: id, percentageBp: bp, color: '#000', icon: 'jar',
-  displayOrder: orden, createdAt: 0, balanceMinor: 0, acumula,
+  displayOrder: orden, createdAt: 0, balanceMinor: 0, acumula, paraGastar: false,
   entityId: null, fillKind: 'porcentaje', fillMinor: null, ...extra,
 });
 
@@ -938,7 +938,7 @@ describe('cambioPatrimonio (cuanto crecio la plata en el mes)', () => {
     ];
     const ajustes = [{
       id: 'x', householdId: 'h', accountId: 'B', memberId: null,
-      fromMinor: 120, toMinor: 100, deltaMinor: -20, note: null, createdAt: NOV1 + 10 * DIA,
+      fromMinor: 120, toMinor: 100, deltaMinor: -20, note: null, createdAt: NOV1 + 10 * DIA, date: NOV1 + 10 * DIA,
     }];
     const cuentas = [
       cuenta({ id: 'A', balanceMinor: 150, owner: 'yo' }),
@@ -977,10 +977,28 @@ describe('saldoCorrido', () => {
       tx({ id: 'c', type: TxType.TRANSFERENCIA, amountMinor: 1000, accountId: 'c2', destAccountId: 'c1', date: 3 }),
       tx({ id: 'd', type: TxType.GASTO, amountMinor: 999, accountId: 'otra', date: 4 }),
     ], 'c1', 8500);
-    expect(filas.map((f) => [f.tx.id, f.efectoMinor, f.saldoMinor])).toEqual([
+    expect(filas.map((f) => [f.tx?.id, f.efectoMinor, f.saldoMinor])).toEqual([
       ['c', 1000, 8500],
       ['b', -2500, 7500],
       ['a', 10000, 10000],
+    ]);
+  });
+
+  it('mete cada corrección en su fecha, como un renglón más', () => {
+    // El banco decía 7000 el día 2.5: había un gasto de 500 sin anotar.
+    const filas = saldoCorrido([
+      tx({ id: 'a', type: TxType.INGRESO, amountMinor: 10000, accountId: 'c1', date: 1 }),
+      tx({ id: 'b', type: TxType.GASTO, amountMinor: 2500, accountId: 'c1', date: 2 }),
+      tx({ id: 'c', type: TxType.GASTO, amountMinor: 1000, accountId: 'c1', date: 3 }),
+    ], 'c1', 6000, [{
+      id: 'x', householdId: 'h', accountId: 'c1', memberId: null, fromMinor: 7500, toMinor: 7000,
+      deltaMinor: -500, note: 'Comisión', createdAt: 99, date: 2.5,
+    }]);
+    expect(filas.map((f) => [f.tx?.id ?? f.ajuste?.id, f.saldoMinor])).toEqual([
+      ['c', 6000],
+      ['x', 7000],
+      ['b', 7500],
+      ['a', 10000],
     ]);
   });
 });

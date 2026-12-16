@@ -287,8 +287,7 @@ HACER COSAS
   registrar un gasto, un ingreso o una transferencia entre cuentas
   (proponer_movimiento), pasar plata entre jarras (proponer_traspaso), crear
   un pago habitual (proponer_pago_habitual), registrar ya un pago habitual
-  (proponer_marcar_pagado), marcar un pago como visto en el banco
-  (proponer_confirmar_banco), corregir un movimiento
+  (proponer_marcar_pagado), corregir un movimiento
   (proponer_editar_movimiento), borrarlo (proponer_borrar_movimiento), poner
   el saldo real del banco en una cuenta (proponer_corregir_saldo) y
   desmarcar un pago habitual que no se hizo (proponer_desmarcar_pago).
@@ -385,8 +384,6 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
     'Botón para registrar ya un pago habitual (el pendiente si lo hay, si no el próximo, por adelantado).', {
       pago_habitual: { type: 'string', description: 'Nombre del pago habitual.' },
     }, ['pago_habitual']),
-  herramienta('proponer_confirmar_banco', 'Botón para marcar un pago ya registrado como visto en el banco.',
-    { codigo: CODIGO }, ['codigo']),
 
   // --- CAMBIAR O BORRAR: botón en rojo, con el detalle de qué cambia ---
   herramienta('proponer_editar_movimiento',
@@ -440,7 +437,7 @@ function linea(t: Transaction, c: Contexto, nombreCat: Map<string, string>, nomb
   return `[${t.code || 'sin código'}] ${diaLocal(t.date, c.offsetMin)} ${signo}${t.amountMinor} `
     + `${t.description} [${nombreCat.get(t.categoryId ?? '') ?? 'sin categoría'}] `
     + `${nombreCuenta(t.accountId)}${t.destAccountId ? ` → ${nombreCuenta(t.destAccountId)}` : ''}`
-    + `${t.recurringId ? ' (pago habitual)' : ''}${t.bankConfirmedAt ? ' (visto en el banco)' : ''}`;
+    + `${t.recurringId ? ' (pago habitual)' : ''}`;
 }
 
 /** Ejecuta la herramienta contra la base. Devuelve texto compacto. */
@@ -708,13 +705,6 @@ async function proponer(
       const t = porCodigo(args.codigo);
       if (typeof t === 'string') return t;
       return { tipo: 'borrar', txId: t.id, peligro: true, resumen: `Borrar ${describir(t)}` };
-    }
-
-    case 'proponer_confirmar_banco': {
-      const t = porCodigo(args.codigo);
-      if (typeof t === 'string') return t;
-      if (t.bankConfirmedAt) return `${t.code} ya está confirmado en el banco.`;
-      return { tipo: 'confirmar', txId: t.id, resumen: `Confirmar en el banco · ${describir(t)}` };
     }
 
     case 'proponer_traspaso': {

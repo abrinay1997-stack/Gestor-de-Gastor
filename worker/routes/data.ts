@@ -7,13 +7,14 @@ import {
   aBudget, aCategory, aMember, cuentaPorId, listarCategorias, listarCuentas,
   listarJarras, listarPresupuestos, snapshot,
 } from '../db.ts';
+import { rellenarCodigos } from '../codigo.ts';
 import type { Env } from '../env.ts';
 import {
   ahora, booleano, color, cuerpo, difundir, entero, error, idOpcional,
   json, nuevoId, periodo, texto, unoDe,
 } from '../http.ts';
 import {
-  AccountCategory, SECCIONES_INICIO, SECCIONES_MOVIMIENTOS, TEMAS, type Jar,
+  AccountCategory, DURACIONES, SECCIONES_INICIO, SECCIONES_MOVIMIENTOS, TEMAS, type Duracion, type Jar,
 } from '../../shared/types.ts';
 import { validarJarras } from '../../shared/domain.ts';
 
@@ -23,6 +24,8 @@ const FORMAS_DE_LLENAR = ['porcentaje', 'fijo', 'resto'] as const;
 // --- snapshot ------------------------------------------------------------
 
 export async function traerTodo(_req: Request, env: Env, sesion: Sesion): Promise<Response> {
+  // Antes de leer, para que los movimientos viejos lleguen ya con su código.
+  await rellenarCodigos(env, sesion.householdId).catch((e) => console.error('rellenarCodigos', e));
   const snap = await snapshot(env, sesion.householdId, sesion.memberId);
   if (!snap) return error('No se encontro el hogar', 404);
   return json(snap);
@@ -110,9 +113,11 @@ export async function editarCuenta(
 }
 
 /**
- * Borrar una cuenta se lleva sus movimientos por delante (ON DELETE CASCADE).
- * Por eso hay que pedirlo explicitamente: por defecto se archiva, que conserva
- * el historial y la saca de las pantallas.
+ * Por defecto una cuenta se archiva, que conserva el historial y la saca de
+ * las pantallas. Borrarla de verdad (?purge=1) solo se puede si nunca se usó:
+ * la base borraría en cascada sus movimientos, incluidas las transferencias
+ * hacia y desde otras cuentas, y eso cambiaría la contabilidad de cuentas que
+ * siguen vivas.
  */
 export async function borrarCuenta(
   req: Request, env: Env, sesion: Sesion, id: string,
@@ -134,15 +139,23 @@ export async function borrarCuenta(
     return json({ ok: true, archivada: true, account });
   }
 
-  const { total } = await env.DB.prepare(
-    'SELECT COUNT(*) AS total FROM tx WHERE account_id = ?1 OR dest_account_id = ?1',
-  ).bind(id).first<{ total: number }>() ?? { total: 0 };
+  const usos = await env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM tx WHERE account_id = ?1 OR dest_account_id = ?1)
+          + (SELECT COUNT(*) FROM recurring WHERE account_id = ?1)
+          + (SELECT COUNT(*) FROM account_adjustment WHERE account_id = ?1) AS total`,
+  ).bind(id).first<{ total: number }>();
+  if ((usos?.total ?? 0) > 0) {
+    return error(
+      'Esta cuenta tiene movimientos, pagos habituales o correcciones. Se puede archivar, pero no borrar: se perderían movimientos y transferencias ya registrados.',
+      409,
+    );
+  }
 
   await env.DB.prepare('DELETE FROM account WHERE id = ?1 AND household_id = ?2')
     .bind(id, sesion.householdId).run();
 
   await difundir(env, sesion.householdId, { kind: 'account:delete', id, by: sesion.memberId });
-  return json({ ok: true, archivada: false, movimientosBorrados: total });
+  return json({ ok: true, archivada: false, movimientosBorrados: 0 });
 }
 
 // --- categorias ----------------------------------------------------------
@@ -273,6 +286,7 @@ export async function guardarJarras(req: Request, env: Env, sesion: Sesion): Pro
       displayOrder: i,
       createdAt: t,
       acumula: booleano(o.acumula ?? false),
+      paraGastar: booleano(o.paraGastar ?? false),
       entityId: idOpcional(o.entityId, 'entityId'),
       fillKind: unoDe(o.fillKind ?? 'porcentaje', FORMAS_DE_LLENAR, 'fillKind'),
       fillMinor: o.fillMinor === undefined || o.fillMinor === null
@@ -314,17 +328,18 @@ export async function guardarJarras(req: Request, env: Env, sesion: Sesion): Pro
     ...jarras.map((j) =>
       env.DB.prepare(
         `INSERT INTO jar (id, household_id, name, percentage_bp, color, icon,
-                          display_order, acumula, entity_id, fill_kind, fill_minor, created_at)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)
+                          display_order, acumula, entity_id, fill_kind, fill_minor, created_at,
+                          para_gastar)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
          ON CONFLICT(id) DO UPDATE SET
            name=excluded.name, percentage_bp=excluded.percentage_bp,
            color=excluded.color, icon=excluded.icon,
            display_order=excluded.display_order, acumula=excluded.acumula,
            entity_id=excluded.entity_id, fill_kind=excluded.fill_kind,
-           fill_minor=excluded.fill_minor`,
+           fill_minor=excluded.fill_minor, para_gastar=excluded.para_gastar`,
       ).bind(j.id, sesion.householdId, j.name, j.percentageBp, j.color, j.icon,
              j.displayOrder, j.acumula ? 1 : 0, j.entityId, j.fillKind, j.fillMinor,
-             j.createdAt),
+             j.createdAt, j.paraGastar ? 1 : 0),
     ),
   ];
 
@@ -341,147 +356,104 @@ export async function guardarJarras(req: Request, env: Env, sesion: Sesion): Pro
 // --- presupuestos --------------------------------------------------------
 
 /**
- * Guardar un presupuesto.
+ * Guardar un presupuesto: crear uno o cambiar lo que sea de uno existente.
  *
- * Hay dos formas, y la de evento es la que vale:
+ * Cada presupuesto tiene una duración (ver DURACIONES): un evento dura hasta
+ * que lo cierren, uno de un mes vale solo ese mes, y los mensuales y anuales
+ * se renuevan solos. Puede mirar una categoría, una economía o todo.
  *
- *   EVENTO   «Viaje a Cancún, $2.000». Un nombre y un tope, sin mes ni
- *            categoria. Nace, se le cargan gastos a mano y se cierra.
- *   MENSUAL  el de antes, por mes y categoria. Se conserva para no romper lo
- *            que ya existe, pero no se crea mas desde la app: un tope mensual
- *            por categoria que acumula es exactamente una jarra.
- *
- * Un evento no aparta plata ni toca ninguna cuenta: solo lleva la cuenta de
- * cuanto se lleva gastado contra el tope. La plata sale de las jarras como
- * cualquier gasto.
+ * Al editar, lo que no viene en el cuerpo queda como estaba. Un presupuesto no
+ * aparta plata ni toca ninguna cuenta: solo lleva la cuenta de lo gastado
+ * contra el tope.
  */
 export async function guardarPresupuesto(req: Request, env: Env, sesion: Sesion): Promise<Response> {
   const body = await cuerpo(req);
-
-  const nombre = body.name === undefined || body.name === null || body.name === ''
-    ? null
-    : texto(body.name, 'name', { max: 80, min: 1 });
-  const amountMinor = entero(body.amountMinor, 'amountMinor', { min: 0, max: 999_999_999_999 });
+  const tiene = (k: string) => body[k] !== undefined;
   const t = ahora();
-  const id = idOpcional(body.id, 'id') ?? nuevoId();
 
-  const icono = body.icon === undefined || body.icon === null || body.icon === ''
-    ? null
-    : texto(body.icon, 'icon', { max: 40, min: 1 });
+  const idPedido = idOpcional(body.id, 'id');
+  const fila0 = idPedido
+    ? await env.DB.prepare('SELECT * FROM budget WHERE id = ?1 AND household_id = ?2')
+      .bind(idPedido, sesion.householdId).first<Record<string, unknown>>()
+    : null;
+  const previo = fila0 ? aBudget(fila0) : null;
+  const id = idPedido ?? nuevoId();
 
-  // --- Evento: nombre, icono y tope. ----------------------------------------
-  if (nombre !== null) {
-    const entityId = idOpcional(body.entityId, 'entityId');
-    const cerrado = body.closedAt === undefined ? undefined
-      : body.closedAt === null ? null
-        : entero(body.closedAt, 'closedAt', { min: 0 });
+  const vacio = (v: unknown) => v === undefined || v === null || v === '';
+  const nombre = tiene('name')
+    ? (vacio(body.name) ? null : texto(body.name, 'name', { max: 80, min: 1 }))
+    : previo?.name ?? null;
+  const duracion: Duracion = tiene('duracion')
+    ? unoDe(body.duracion, DURACIONES, 'duracion')
+    : previo?.duracion ?? (nombre ? 'evento' : 'mes');
+  if (duracion === 'evento' && !nombre) return error('Un evento necesita un nombre', 400);
 
-    // El periodo se guarda porque la columna es NOT NULL y el indice unico lo
-    // usa. En un evento es solo el mes en que nacio y no significa nada mas.
-    const mes = new Date(t);
-    const period = `${mes.getUTCFullYear()}-${String(mes.getUTCMonth() + 1).padStart(2, '0')}`;
+  const amountMinor = tiene('amountMinor')
+    ? entero(body.amountMinor, 'amountMinor', { min: 0, max: 999_999_999_999 })
+    : previo?.amountMinor;
+  if (amountMinor === undefined) return error('Falta el tope', 400);
 
-    const existe = await env.DB.prepare(
-      'SELECT id FROM budget WHERE id = ?1 AND household_id = ?2',
-    ).bind(id, sesion.householdId).first();
-
-    if (existe) {
-      // Los `?n` se arman contando, no a mano: la version anterior intercalaba
-      // `closed_at` en el medio y dejaba los numeros fijos, asi que agregar una
-      // columna al final corria todos los parametros de lugar y la sentencia
-      // terminaba comparando el household_id contra el icono.
-      const campos = [
-        ['name', nombre],
-        ['amount_minor', amountMinor],
-        ['entity_id', entityId],
-        ['icon', icono],
-        ['updated_at', t],
-        ...(cerrado === undefined ? [] : [['closed_at', cerrado] as const]),
-      ] as const;
-
-      const asignaciones = campos.map(([col], i) => `${col} = ?${i + 1}`).join(', ');
-      await env.DB.prepare(
-        `UPDATE budget SET ${asignaciones}
-          WHERE id = ?${campos.length + 1} AND household_id = ?${campos.length + 2}`,
-      ).bind(...campos.map(([, v]) => v), id, sesion.householdId).run();
-    } else {
-      await env.DB.prepare(
-        `INSERT INTO budget (id, household_id, name, category_id, amount_minor, period,
-                             closed_at, created_at, updated_at, entity_id, icon)
-         VALUES (?1,?2,?3,NULL,?4,?5,?6,?7,?7,?8,?9)`,
-      ).bind(
-        id, sesion.householdId, nombre, amountMinor, period, cerrado ?? null, t, entityId, icono,
-      ).run();
-    }
-
-    const filaEvento = await env.DB.prepare('SELECT * FROM budget WHERE id = ?1')
-      .bind(id).first<Record<string, unknown>>();
-    if (!filaEvento) return error('No se pudo guardar el presupuesto', 500);
-    const budget = aBudget(filaEvento);
-    await difundir(env, sesion.householdId, { kind: 'budget:upsert', budget, by: sesion.memberId });
-    return json({ budget });
-  }
-
-  // --- Mensual por categoria ------------------------------------------------
-
-  // Editar uno que ya existe: solo cambia el monto. El mes y la categoria son
-  // su identidad —el indice unico es justamente (hogar, mes, categoria)— asi
-  // que tocarlos aca lo mudaria de lugar en vez de corregirlo.
-  if (body.id !== undefined && body.period === undefined) {
-    const { meta } = await env.DB.prepare(
-      'UPDATE budget SET amount_minor = ?1, updated_at = ?2 WHERE id = ?3 AND household_id = ?4',
-    ).bind(amountMinor, t, id, sesion.householdId).run();
-    if (!meta.changes) return error('El presupuesto no existe', 404);
-
-    const filaTope = await env.DB.prepare('SELECT * FROM budget WHERE id = ?1')
-      .bind(id).first<Record<string, unknown>>();
-    if (!filaTope) return error('No se pudo guardar el presupuesto', 500);
-    const budget = aBudget(filaTope);
-    await difundir(env, sesion.householdId, { kind: 'budget:upsert', budget, by: sesion.memberId });
-    return json({ budget });
-  }
-
-  const categoryId = idOpcional(body.categoryId, 'categoryId');
-  const period = periodo(body.period, 'period');
-
-  // Un tope de categoria ya sabe de quien es —la categoria lo sabe—, asi que
-  // la entidad solo se guarda en el tope global: "todo el mes de PanaClaw".
-  // Guardarla tambien en el de categoria la congelaria, y mover la categoria
-  // a otra economia dejaria el tope atras.
-  const entityId = categoryId ? null : idOpcional(body.entityId, 'entityId');
-
+  const categoryId = tiene('categoryId') ? idOpcional(body.categoryId, 'categoryId') : previo?.categoryId ?? null;
   if (categoryId) {
     const cat = await env.DB.prepare('SELECT id FROM category WHERE id = ?1 AND household_id = ?2')
       .bind(categoryId, sesion.householdId).first();
     if (!cat) return error('La categoría no existe', 404);
   }
+  // Una categoría ya sabe de qué economía es: guardarla también la congelaría.
+  const entityId = categoryId
+    ? null
+    : tiene('entityId') ? idOpcional(body.entityId, 'entityId') : previo?.entityId ?? null;
 
-  // El indice unico (hogar, periodo, categoria, economia) hace que volver a
-  // guardar el mismo tope lo actualice en lugar de duplicarlo. Es PARCIAL —solo
-  // cubre las filas con name NULL, o sea los topes mensuales— asi que el
-  // `ON CONFLICT` tiene que repetir ese `WHERE` para apuntarle al mismo indice.
-  await env.DB.prepare(
-    `INSERT INTO budget (id, household_id, category_id, amount_minor, period,
-                         created_at, updated_at, entity_id)
-     VALUES (?1,?2,?3,?4,?5,?6,?6,?7)
-     ON CONFLICT(household_id, period, IFNULL(category_id, ''), IFNULL(entity_id, ''))
-       WHERE name IS NULL
-     DO UPDATE SET
-       amount_minor = excluded.amount_minor, updated_at = excluded.updated_at`,
-  ).bind(id, sesion.householdId, categoryId, amountMinor, period, t, entityId).run();
+  const icono = tiene('icon')
+    ? (vacio(body.icon) ? null : texto(body.icon, 'icon', { max: 40, min: 1 }))
+    : previo?.icon ?? null;
+  const cerrado = tiene('closedAt')
+    ? (body.closedAt === null ? null : entero(body.closedAt, 'closedAt', { min: 0 }))
+    : previo?.closedAt ?? null;
 
-  // `name IS NULL` tambien aca: sin eso, un evento nacido el mismo mes y de la
-  // misma economia coincide con estas cuatro columnas y se devolveria el
-  // evento en lugar del tope que se acaba de guardar.
-  const fila = await env.DB.prepare(
-    `SELECT * FROM budget
-      WHERE household_id = ?1 AND period = ?2 AND name IS NULL
-        AND IFNULL(category_id,'') = ?3 AND IFNULL(entity_id,'') = ?4`,
-  ).bind(
-    sesion.householdId, period, categoryId ?? '', entityId ?? '',
-  ).first<Record<string, unknown>>();
+  // El mes: el de un presupuesto de un solo mes es su identidad; en los demás
+  // es solo desde cuándo existe.
+  const hoy = new Date(t);
+  const mesActual = `${hoy.getUTCFullYear()}-${String(hoy.getUTCMonth() + 1).padStart(2, '0')}`;
+  const period = tiene('period') ? periodo(body.period, 'period') : previo?.period ?? mesActual;
+
+  // Las dos fechas solo cuentan en uno personalizado, y ahí son obligatorias.
+  const fechaOpc = (k: 'desde' | 'hasta') => (tiene(k)
+    ? (body[k] === null ? null : entero(body[k], k, { min: 0, max: 9_999_999_999_999 }))
+    : previo?.[k] ?? null);
+  const desde = duracion === 'personalizado' ? fechaOpc('desde') : null;
+  const hasta = duracion === 'personalizado' ? fechaOpc('hasta') : null;
+  if (duracion === 'personalizado') {
+    if (desde === null || hasta === null) return error('Elige la fecha de inicio y la final', 400);
+    if (hasta < desde) return error('La fecha final no puede ser antes de la de inicio', 400);
+  }
+
+  try {
+    if (previo) {
+      await env.DB.prepare(
+        `UPDATE budget SET name = ?1, duracion = ?2, amount_minor = ?3, category_id = ?4,
+                           entity_id = ?5, icon = ?6, closed_at = ?7, period = ?8, updated_at = ?9,
+                           desde = ?12, hasta = ?13
+          WHERE id = ?10 AND household_id = ?11`,
+      ).bind(nombre, duracion, amountMinor, categoryId, entityId, icono, cerrado, period, t,
+        id, sesion.householdId, desde, hasta).run();
+    } else {
+      await env.DB.prepare(
+        `INSERT INTO budget (id, household_id, name, duracion, category_id, amount_minor, period,
+                             closed_at, created_at, updated_at, entity_id, icon, desde, hasta)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?9,?10,?11,?12,?13)`,
+      ).bind(id, sesion.householdId, nombre, duracion, categoryId, amountMinor, period,
+        cerrado, t, entityId, icono, desde, hasta).run();
+    }
+  } catch (e) {
+    if (String(e).includes('UNIQUE')) {
+      return error('Ya hay un presupuesto sin nombre para esa categoría en ese mes. Ponle un nombre o edita el otro.', 409);
+    }
+    throw e;
+  }
+
+  const fila = await env.DB.prepare('SELECT * FROM budget WHERE id = ?1').bind(id).first<Record<string, unknown>>();
   if (!fila) return error('No se pudo guardar el presupuesto', 500);
-
   const budget = aBudget(fila);
   await difundir(env, sesion.householdId, { kind: 'budget:upsert', budget, by: sesion.memberId });
   return json({ budget });

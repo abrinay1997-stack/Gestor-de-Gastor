@@ -95,10 +95,10 @@ function sentenciasSemilla(env: Env, householdId: string, t: number) {
     out.push(
       env.DB.prepare(
         `INSERT INTO jar (id, household_id, name, percentage_bp, color, icon,
-                          display_order, acumula, created_at, entity_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+                          display_order, acumula, created_at, entity_id, para_gastar)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
       ).bind(nuevoId(), householdId, j.name, j.percentageBp, j.color, j.icon, i,
-             j.acumula ? 1 : 0, t, familiaId),
+             j.acumula ? 1 : 0, t, familiaId, j.paraGastar ? 1 : 0),
     );
   }
 

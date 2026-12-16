@@ -55,3 +55,29 @@ export async function nuevoCodigo(env: Env): Promise<string> {
   const [c] = await nuevosCodigos(env, 1);
   return c;
 }
+
+/**
+ * Ponerle código a los movimientos que no lo tienen.
+ *
+ * La migración 0014 los rellenó a todos, pero entre el 22 de septiembre y el
+ * 25 de octubre de 2026 hubo altas que se guardaron sin código. Sin código no
+ * se los puede nombrar ni buscar, así que se completan acá. Solo se escriben
+ * filas con `code IS NULL`: un código que ya existe no se toca jamás.
+ *
+ * Corre al pedir el snapshot y en el disparador diario. Cuando no falta
+ * ninguno es una consulta sobre el índice y nada más.
+ */
+export async function rellenarCodigos(env: Env, householdId?: string): Promise<number> {
+  const { results } = await env.DB.prepare(
+    `SELECT id FROM tx
+      WHERE (code IS NULL OR code = '') ${householdId ? 'AND household_id = ?1' : ''}
+      ORDER BY created_at, id LIMIT 300`,
+  ).bind(...(householdId ? [householdId] : [])).all<{ id: string }>();
+  if (results.length === 0) return 0;
+
+  const codigos = await nuevosCodigos(env, results.length);
+  await env.DB.batch(results.map((r, i) => env.DB
+    .prepare("UPDATE tx SET code = ?1 WHERE id = ?2 AND (code IS NULL OR code = '')")
+    .bind(codigos[i], r.id)));
+  return results.length;
+}

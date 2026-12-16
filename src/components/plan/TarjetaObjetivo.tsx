@@ -76,14 +76,12 @@ export function TarjetaObjetivo() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mes]);
 
-  // Lo que todavía no está al día: pagos habituales pendientes o sin confirmar
-  // en el banco. Se avisa antes de conciliar, no se prohíbe: ellos deciden.
-  const pendientes = useMemo(() => {
-    const hace30 = Date.now() - 30 * 86_400_000;
-    const sinConfirmar = transactions.filter((t) => t.recurringId && t.bankConfirmedAt === null && t.date >= hace30).length;
-    const atrasados = recurring.filter((r) => r.active && r.esperandoDesde !== null).length;
-    return sinConfirmar + atrasados;
-  }, [transactions, recurring]);
+  // Lo que todavía no está al día: pagos habituales pendientes. Se avisa
+  // antes de conciliar, no se prohíbe: ellos deciden.
+  const pendientes = useMemo(
+    () => recurring.filter((r) => r.active && r.esperandoDesde !== null).length,
+    [recurring],
+  );
 
   const gastoDelMes = useMemo(() => {
     const m = new Map<string, number>();

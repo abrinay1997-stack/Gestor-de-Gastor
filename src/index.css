@@ -213,26 +213,6 @@
       padding 0.28s cubic-bezier(0.32, 0.72, 0, 1),
       transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
   }
-  /* Luz del tab activo: un solo indicador que se desliza entre destinos. */
-  .luz-deslizante {
-    position: absolute;
-    top: 4px;
-    left: 0;
-    height: 3px;
-    z-index: 1;
-    pointer-events: none;
-    display: flex;
-    justify-content: center;
-    transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1);
-  }
-  .luz-deslizante::before {
-    content: '';
-    width: 1.25rem;
-    height: 3px;
-    border-radius: 9999px;
-    background: var(--color-marca-500);
-    box-shadow: 0 0 8px color-mix(in srgb, var(--color-marca-500) 70%, transparent);
-  }
   /* Chip de color con contraste garantizado. El color vivo va en --c. */
   .ficha {
     background: color-mix(in srgb, var(--c) var(--alfa-tinta), var(--superficie));
@@ -282,6 +262,8 @@
   .app-entra main .pagina-entra > * > *:nth-child(6) { animation-delay: 350ms; }
   .app-entra main .pagina-entra > * > *:nth-child(n+7) { animation-delay: 420ms; }
   .app-entra nav { animation: barra-entra 0.9s 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  /* Debajo del icono de entrada la cascada espera quieta, lista para salir. */
+  .app-pausa main .pagina-entra > * > *, .app-pausa nav { animation-play-state: paused; }
   @keyframes barra-entra {
     from { opacity: 0; transform: translateY(24px); }
     to { opacity: 1; transform: none; }
@@ -390,9 +372,6 @@
     background: var(--superficie);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-  }
-  .luz-deslizante::before {
-    box-shadow: none;
   }
 }
 

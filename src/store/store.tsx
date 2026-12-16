@@ -20,7 +20,7 @@ import type { Descarte } from '../api/client.ts';
 import { live, type EstadoLive } from '../api/live.ts';
 import { calcularJarras, calcularSaldos } from '@shared/domain';
 import type {
-  Account, Adjustment, Budget, Category, Entity, Jar, JarAporte, JarImputacion, JarTransfer, LiveEvent,
+  Account, Adjustment, Budget, Category, Duracion, Entity, Jar, JarAporte, JarImputacion, JarTransfer, LiveEvent,
   Tema,
   Member, Recurring, SeccionInicio, SeccionMovimientos, Snapshot, Transaction, TransactionInput,
 } from '@shared/types';
@@ -371,7 +371,7 @@ interface Acciones {
   borrarTx: (id: string) => Promise<void>;
   guardarCuenta: (c: Partial<Account>, id?: string) => Promise<void>;
   archivarCuenta: (id: string) => Promise<void>;
-  ajustarSaldo: (id: string, saldoMinor: number, nota?: string) => Promise<void>;
+  ajustarSaldo: (id: string, saldoMinor: number, nota: string, fecha?: number) => Promise<void>;
   guardarCategoria: (c: Partial<Category>, id?: string) => Promise<void>;
   guardarEntidad: (e: Partial<Entity>, id?: string) => Promise<void>;
   archivarEntidad: (id: string) => Promise<void>;
@@ -403,7 +403,10 @@ interface Acciones {
    */
   guardarPresupuesto: (b: {
     id?: string;
-    name?: string;
+    name?: string | null;
+    duracion?: Duracion;
+    desde?: number | null;
+    hasta?: number | null;
     categoryId?: string | null;
     entityId?: string | null;
     amountMinor: number;
@@ -752,8 +755,8 @@ export function Store({ children }: { children: ReactNode }) {
       dispatch({ t: 'account:upsert', account: r.account });
     },
 
-    ajustarSaldo: async (id, saldoMinor, nota) => {
-      const r = await api.ajustarSaldo(id, saldoMinor, nota);
+    ajustarSaldo: async (id, saldoMinor, nota, fecha) => {
+      const r = await api.ajustarSaldo(id, saldoMinor, nota, fecha);
       dispatch({ t: 'account:upsert', account: r.account });
       if (r.adjustment) dispatch({ t: 'adjustment:add', adjustment: r.adjustment });
     },
