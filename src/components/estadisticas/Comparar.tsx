@@ -2,8 +2,8 @@
  * Dos tablas para mirar el mes de un vistazo, sin gráficos:
  *
  *   TarjetaCategoriasContraAnterior  cada categoría, el mes anterior y este
- *   TarjetaJarrasEstadistica         lo que se planeó para cada jarra contra
- *                                    lo que de verdad salió, y cuánto le dura
+ *   TarjetaJarrasEstadistica         lo planeado para cada jarra contra la
+ *                                    parte de la plata que tiene hoy
  */
 
 import { useMemo } from 'react';
@@ -90,31 +90,28 @@ export function TarjetaCategoriasContraAnterior({ mes, movs }: { mes: string; mo
 }
 
 /**
- * Para cada jarra: qué parte de lo que entra se planeó darle, qué parte de
- * lo que salió de las jarras salió de ella este mes, y cuántos días le dura
- * lo que tiene al ritmo de los últimos 30.
+ * Las jarras son presente: la plata que existe hoy. Para cada una, qué parte
+ * de lo que entra se planeó darle, qué parte de la plata de su economía tiene
+ * hoy adentro, y cuántos días le dura lo que tiene al ritmo de los últimos 30.
  */
-export function TarjetaJarrasEstadistica({ mes }: { mes: string }) {
+export function TarjetaJarrasEstadistica() {
   const { jars, imputaciones, transactions, entities, entidadActiva } = useStore();
 
   const grupos = useMemo(() => {
     const fecha = new Map(transactions.map((t) => [t.id, t.date]));
-    const [ini, fin] = rangoMes(mes);
     const hace30 = Date.now() - 30 * 86_400_000;
-    const salioMes = new Map<string, number>();
     const salio30 = new Map<string, number>();
     for (const i of imputaciones) {
       if (i.amountMinor >= 0) continue;
       const d = fecha.get(i.txId);
-      if (d === undefined) continue;
-      if (d >= ini && d <= fin) salioMes.set(i.jarId, (salioMes.get(i.jarId) ?? 0) - i.amountMinor);
-      if (d >= hace30) salio30.set(i.jarId, (salio30.get(i.jarId) ?? 0) - i.amountMinor);
+      if (d === undefined || d < hace30) continue;
+      salio30.set(i.jarId, (salio30.get(i.jarId) ?? 0) - i.amountMinor);
     }
     const lista = entidadActiva ? entities.filter((e) => e.id === entidadActiva) : entities;
     return lista.map((e) => {
       const deEsta = jars.filter((j) => j.entityId === e.id && (j.percentageBp > 0 || j.balanceMinor !== 0))
         .sort((a, b) => a.displayOrder - b.displayOrder);
-      const totalSalio = deEsta.reduce((s, j) => s + (salioMes.get(j.id) ?? 0), 0);
+      const capital = deEsta.reduce((s, j) => s + Math.max(0, j.balanceMinor), 0);
       return {
         economia: e,
         filas: deEsta.map((j) => {
@@ -122,13 +119,13 @@ export function TarjetaJarrasEstadistica({ mes }: { mes: string }) {
           return {
             jarra: j,
             plan: j.percentageBp / 10_000,
-            real: totalSalio > 0 ? (salioMes.get(j.id) ?? 0) / totalSalio : 0,
+            real: capital > 0 ? Math.max(0, j.balanceMinor) / capital : 0,
             dias: porDia > 0 && j.balanceMinor > 0 ? Math.floor(j.balanceMinor / porDia) : null,
           };
         }),
       };
     }).filter((g) => g.filas.length > 0);
-  }, [jars, imputaciones, transactions, entities, entidadActiva, mes]);
+  }, [jars, imputaciones, transactions, entities, entidadActiva]);
 
   if (grupos.length === 0) return null;
   const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -153,8 +150,7 @@ export function TarjetaJarrasEstadistica({ mes }: { mes: string }) {
                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: jarra.color }} />
                 <span className="flex-1 min-w-0 truncate txt-2">{jarra.name}</span>
                 <span className={cn(C, 'txt-3')}>{plan ? pct(plan) : '—'}</span>
-                {/* Rojo cuando se llevó bastante más de lo que se le dio. */}
-                <span className={cn(C, real - plan > 0.1 ? 'text-red-500' : 'txt')}>{real ? pct(real) : '—'}</span>
+                <span className={cn(C, jarra.balanceMinor < 0 ? 'text-red-500' : 'txt')}>{jarra.balanceMinor < 0 ? '0%' : real ? pct(real) : '—'}</span>
                 <span className={cn(C, 'w-[4rem]', dias !== null && dias < 7 ? 'text-red-500' : 'txt')}>
                   {dias === null ? '—' : dias > 365 ? '+1 año' : `${dias} ${dias === 1 ? 'día' : 'días'}`}
                 </span>

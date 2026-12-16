@@ -405,6 +405,8 @@ interface Acciones {
     id?: string;
     name?: string | null;
     duracion?: Duracion;
+    desde?: number | null;
+    hasta?: number | null;
     categoryId?: string | null;
     entityId?: string | null;
     amountMinor: number;

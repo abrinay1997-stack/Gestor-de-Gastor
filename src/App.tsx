@@ -89,11 +89,7 @@ export default function App() {
         )}
         {solapa === 'cuentas' && <Cuentas />}
         {solapa === 'jarras' && <Jarras alVerMovimiento={setViendo} />}
-        {solapa === 'ajustes' && (
-          <Ajustes
-            alVerConsejero={() => setSolapa('consejero')}
-          />
-        )}
+        {solapa === 'ajustes' && <Ajustes />}
         {solapa === 'consejero' && (
           <Consejero
             alVerMovimiento={setViendo}

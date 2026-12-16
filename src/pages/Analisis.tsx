@@ -312,7 +312,7 @@ export function Analisis() {
 
       {entidadActiva === null && <TarjetaEconomias movs={delMesTodas} />}
 
-      {periodo.tipo === 'mes' && <TarjetaJarrasEstadistica mes={mes} />}
+      <TarjetaJarrasEstadistica />
 
       <GraficoPatrimonio />
 

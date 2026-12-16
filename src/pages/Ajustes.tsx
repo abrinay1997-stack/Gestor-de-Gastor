@@ -29,10 +29,8 @@ import { cn } from '../lib/utils.ts';
 type Hoja1 = null | 'invitar' | 'password' | 'presupuestos' | 'presupuesto' | 'movimientos'
   | 'habituales' | 'categorias' | 'entidades' | 'perfil' | 'inicio' | 'papelera' | 'ia';
 
-export function Ajustes({ alVerConsejero }: {
-  /** El consejero no esta en la barra de abajo: se entra por aca. */
-  alVerConsejero?: () => void;
-}) {
+/** El consejero ya no vive aca: tiene su lugar en la barra de abajo. */
+export function Ajustes() {
   const {
     me, members, household, categories, entities, budgets, accounts, transactions,
     recurring, papelera, guardarPerfil, salir,
@@ -88,15 +86,6 @@ export function Ajustes({ alVerConsejero }: {
           los presupuestos y los pagos habituales eran dos tarjetas abiertas
           que empujaban el resto de los ajustes fuera de la pantalla. */}
       <Tarjeta className="p-0 overflow-hidden">
-        {alVerConsejero && (
-          <Opcion
-            icono="sparkles"
-            color="#10b981"
-            titulo="Consejero"
-            detalle="Preguntale"
-            alTocar={alVerConsejero}
-          />
-        )}
         <Opcion
           icono="scale"
           titulo="Presupuestos"
@@ -1178,10 +1167,18 @@ function EditorCategoria({ categoria, alCerrar }: {
 
 // --- presupuestos ---------------------------------------------------------
 
+/** «2026-12-16», en la hora de este teléfono, para un <input type="date">. */
+const diaTexto = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const inicioDeDia = (t: string) => { const [y, m, d] = t.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+const finDeDia = (t: string) => { const [y, m, d] = t.split('-').map(Number); return new Date(y, m - 1, d, 23, 59, 59, 999).getTime(); };
+
 /** Lo gastado contra un presupuesto en el período que le toca hoy. */
 function gastadoDe(b: Budget, transactions: Transaction[], categories: Category[], mesActual: string): number {
-  if (b.duracion === 'evento') return gastadoEnEvento(b, transactions);
-  const mes = b.duracion === 'mes' ? b.period : mesActual;
+  if (b.duracion === 'evento' || b.duracion === 'personalizado') return gastadoEnEvento(b, transactions);
+  const mes = b.duracion === 'mes' || b.duracion === 'anual' ? b.period : mesActual;
   return estadoPresupuestos([b], transactions, mes, categories)[0]?.gastadoMinor ?? 0;
 }
 
@@ -1191,6 +1188,11 @@ function describirDuracion(b: Budget): string {
     const [y, m] = b.period.split('-').map(Number);
     const t = new Date(y, m - 1, 1).toLocaleDateString('es', { month: 'long', year: 'numeric' });
     return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  if (b.duracion === 'anual') return b.period.slice(0, 4);
+  if (b.duracion === 'personalizado' && b.desde !== null && b.hasta !== null) {
+    const f = (x: number) => new Date(x).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
+    return `${f(b.desde)} – ${f(b.hasta)}`;
   }
   return DURACION_LABEL[b.duracion];
 }
@@ -1307,6 +1309,8 @@ function HojaPresupuesto({ abierta, alCerrar, editando }: {
   const [categoria, setCategoria] = useState('');
   const [economia, setEconomia] = useState('');
   const [icono, setIcono] = useState('scale');
+  const [desde, setDesde] = useState('');
+  const [hasta, setHasta] = useState('');
   const [cargando, setCargando] = useState(false);
 
   useEffect(() => {
@@ -1317,6 +1321,8 @@ function HojaPresupuesto({ abierta, alCerrar, editando }: {
     setCategoria(editando?.categoryId ?? '');
     setEconomia(editando?.entityId ?? '');
     setIcono(editando?.icon ?? 'scale');
+    setDesde(editando?.desde ? diaTexto(editando.desde) : '');
+    setHasta(editando?.hasta ? diaTexto(editando.hasta) : '');
   }, [abierta, editando, moneda]);
 
   const gastos = useMemo(
@@ -1327,16 +1333,14 @@ function HojaPresupuesto({ abierta, alCerrar, editando }: {
   const catElegida = categories.find((c) => c.id === categoria);
   const montoMinor = parseMonto(monto, moneda);
   const cerrado = Boolean(editando?.closedAt);
-  const puedeGuardar = montoMinor !== null && montoMinor >= 0 && !cargando
+  const fechasOk = duracion !== 'personalizado' || (desde !== '' && hasta !== '' && hasta >= desde);
+  const puedeGuardar = montoMinor !== null && montoMinor >= 0 && !cargando && fechasOk
     && (duracion !== 'evento' || nombre.trim().length > 0);
   const gastado = editando ? gastadoDe(editando, transactions, categories, mesActual) : 0;
 
   // El mes de uno «de un solo mes»: el suyo, o el actual si es nuevo.
   const mesDelTope = editando?.duracion === 'mes' ? editando.period : mesActual;
-  const etiquetaDuracion = (d: Duracion) => (d === 'mes'
-    ? `Un solo mes (${new Date(Number(mesDelTope.slice(0, 4)), Number(mesDelTope.slice(5)) - 1, 1)
-      .toLocaleDateString('es', { month: 'long', year: 'numeric' })})`
-    : d === 'evento' ? 'Un evento, hasta que lo cierren' : DURACION_LABEL[d]);
+  const anioDelTope = editando?.duracion === 'anual' ? editando.period : mesActual;
 
   async function eliminar() {
     if (!editando) return;
@@ -1369,7 +1373,9 @@ function HojaPresupuesto({ abierta, alCerrar, editando }: {
         categoryId: categoria || null,
         entityId: categoria ? null : (economia || null),
         icon: icono,
-        period: duracion === 'mes' ? mesDelTope : (editando?.period ?? mesActual),
+        period: duracion === 'mes' ? mesDelTope : duracion === 'anual' ? anioDelTope : (editando?.period ?? mesActual),
+        desde: duracion === 'personalizado' ? inicioDeDia(desde) : null,
+        hasta: duracion === 'personalizado' ? finDeDia(hasta) : null,
         closedAt: cerrarlo === undefined ? undefined : (cerrarlo ? Date.now() : null),
       });
       alCerrar();
@@ -1416,8 +1422,15 @@ function HojaPresupuesto({ abierta, alCerrar, editando }: {
           value={duracion}
           onChange={(e) => setDuracion(e.target.value as Duracion)}
         >
-          {DURACIONES.map((d) => <option key={d} value={d}>{etiquetaDuracion(d)}</option>)}
+          {DURACIONES.map((d) => <option key={d} value={d}>{DURACION_LABEL[d]}</option>)}
         </Selector>
+
+        {duracion === 'personalizado' && (
+          <div className="grid grid-cols-2 gap-2">
+            <Campo etiqueta="Desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
+            <Campo etiqueta="Hasta" type="date" value={hasta} min={desde || undefined} onChange={(e) => setHasta(e.target.value)} />
+          </div>
+        )}
 
         <Campo
           etiqueta="Tope"
@@ -1467,7 +1480,7 @@ function HojaPresupuesto({ abierta, alCerrar, editando }: {
             <div className="flex items-baseline justify-between">
               <span className="t-nota txt-2">
                 {editando.duracion === 'mensual' ? 'Llevan gastado este mes'
-                  : editando.duracion === 'anual' ? 'Llevan gastado este año' : 'Llevan gastado'}
+                  : 'Llevan gastado'}
               </span>
               <span className="t-fila font-semibold tabular txt">
                 {formatMonto(gastado, moneda)}

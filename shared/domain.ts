@@ -492,8 +492,10 @@ export function flujoDeJarras(
  * hasta que lo cierren.
  */
 export function gastadoEnEvento(b: Budget, transactions: Transaction[]): number {
-  const desde = rangoMes(b.period)[0];
-  const hasta = b.closedAt ?? Infinity;
+  // Uno personalizado mide entre sus dos fechas; un evento, desde el mes en
+  // que nació hasta que lo cierren.
+  const desde = b.duracion === 'personalizado' && b.desde !== null ? b.desde : rangoMes(b.period)[0];
+  const hasta = b.duracion === 'personalizado' && b.hasta !== null ? b.hasta : b.closedAt ?? Infinity;
   let total = 0;
   for (const t of transactions) {
     if (t.type !== TxType.GASTO) continue;
@@ -813,16 +815,24 @@ export function estadoPresupuestos(
   const anio = period.slice(0, 4);
   const delAnio = transactions.filter((t) => claveMes(t.date).startsWith(anio));
 
+  const [iniMes, finMes] = rangoMes(period);
   return budgets
     // Los eventos se miden aparte, con gastadoEnEvento: no son de un mes.
     .filter((b) => {
       const d = b.duracion ?? (esEvento(b) ? 'evento' : 'mes');
       if (d === 'evento') return false;
       if (d === 'mes') return b.period === period;
-      // Mensual y anual valen desde el mes en que nacieron, para siempre.
+      if (d === 'anual') return b.period.slice(0, 4) === anio;
+      // Uno personalizado aparece en los meses que toca.
+      if (d === 'personalizado') return (b.desde ?? 0) <= finMes && (b.hasta ?? Infinity) >= iniMes;
+      // Mensual vale desde el mes en que nació, para siempre.
       return b.period <= period;
     })
     .map((budget) => {
+      if (budget.duracion === 'personalizado') {
+        const gastadoMinor = gastadoEnEvento(budget, transactions);
+        return { budget, gastadoMinor, ratio: budget.amountMinor > 0 ? gastadoMinor / budget.amountMinor : 0 };
+      }
       const movs = budget.duracion === 'anual' ? delAnio : delMes;
       const gastadoMinor = sumarMinor(
         ...movs

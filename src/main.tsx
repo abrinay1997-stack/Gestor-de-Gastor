@@ -3,7 +3,10 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { Store } from './store/store.tsx';
 import { ProveedorConfirmacion } from './components/ui/confirmar.tsx';
+import { prepararEntrada } from './lib/entrada.ts';
 import './index.css';
+
+prepararEntrada();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -17,7 +17,7 @@ import {
 } from '@shared/domain';
 import { formatMonto } from '@shared/money';
 import {
-  AccountCategory, TxType, type Account, type Category, type Recurring, type Transaction,
+  TxType, type Budget, type Category, type Jar, type JarImputacion, type Recurring, type Transaction,
 } from '@shared/types';
 import { moverClaveMes } from '@shared/contable';
 import { Ficha, Hoja, Icono, Tarjeta } from '../ui/base.tsx';
@@ -76,16 +76,25 @@ export function ritmoDelMes(movs: Transaction[], mes: string, ahora = Date.now()
 }
 
 /**
- * La categoría que más subió contra su promedio de los meses anteriores
- * (hasta tres). En el mes en curso cuenta lo que va: si ya se pasó a mitad de
- * mes, se pasó.
+ * La categoría en la que gastaron más que de costumbre: lo de este mes contra
+ * su promedio de los tres anteriores.
+ *
+ * Solo cuenta el gasto que no estaba planeado. Se deja afuera lo que se
+ * cargó a un presupuesto, lo de una categoría que tiene presupuesto (el video
+ * musical ya tenía su plata) y los pagos habituales.
  */
-export function categoriaQueMasCrecio(movs: Transaction[], mes: string, categories: Category[]) {
+export function categoriaQueMasCrecio(
+  movs: Transaction[], mes: string, categories: Category[], budgets: Budget[],
+) {
+  const conPlan = new Set(budgets
+    .filter((b) => b.categoryId && !b.closedAt)
+    .map((b) => b.categoryId!));
   const gastoPorCat = (m: string) => {
     const [ini, fin] = rangoMes(m);
     const out = new Map<string, number>();
     for (const t of movs) {
       if (t.type !== TxType.GASTO || !t.categoryId || t.date < ini || t.date > fin) continue;
+      if (t.budgetId || t.recurringId || conPlan.has(t.categoryId)) continue;
       out.set(t.categoryId, (out.get(t.categoryId) ?? 0) + t.amountMinor);
     }
     return out;
@@ -105,42 +114,72 @@ export function categoriaQueMasCrecio(movs: Transaction[], mes: string, categori
 }
 
 /**
- * ¿Llega la plata al próximo cobro? Lo que hay en efectivo y cuentas
- * corrientes, menos los pagos habituales que vencen antes, menos lo que se
- * gasta por día fuera de esos pagos.
+ * La plata para gastar hasta el próximo cobro.
+ *
+ * Solo cuentan las jarras marcadas «para gastar» (Necesidades, Diversión...).
+ * Los ahorros, la publicidad, los impuestos y las herramientas ya tienen
+ * destino. De esa plata se restan los pagos habituales que salen de esas
+ * mismas jarras antes del cobro, y lo que se gasta por día de ellas (el
+ * ritmo de los últimos 30 días, sin contar los habituales).
+ *
+ * Sin un cobro a la vista, se mide hasta fin de mes.
  */
-export function llegaAlCobro(
-  accounts: Account[], recurring: Recurring[], movs: Transaction[], mes: string, ahora = Date.now(),
+export function plataParaGastar(
+  jars: Jar[], imputaciones: JarImputacion[], transactions: Transaction[], recurring: Recurring[],
+  ahora = Date.now(),
 ) {
+  const gastables = new Set(jars.filter((j) => j.paraGastar).map((j) => j.id));
+  if (gastables.size === 0) return null;
+  const disponible = jars.filter((j) => gastables.has(j.id)).reduce((s, j) => s + j.balanceMinor, 0);
+
   const cobro = recurring
     .filter((r) => r.active && r.type === TxType.INGRESO && r.nextRun > ahora)
-    .sort((a, b) => a.nextRun - b.nextRun)[0];
-  if (!cobro) return null;
-  const disponible = accounts
-    .filter((a) => a.category === AccountCategory.EFECTIVO || a.category === AccountCategory.CUENTA_CORRIENTE)
-    .reduce((s, a) => s + a.balanceMinor, 0);
+    .sort((a, b) => a.nextRun - b.nextRun)[0] ?? null;
+  const hoy = new Date(ahora);
+  const finDeMes = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0, 23, 59, 59, 999).getTime();
+  const hasta = cobro ? cobro.nextRun : finDeMes;
+
   const habituales = recurring
-    .filter((r) => r.active && r.type === TxType.GASTO)
+    .filter((r) => r.active && r.type === TxType.GASTO && r.jarId && gastables.has(r.jarId))
     .reduce((s, r) => s
       + (r.esperandoDesde !== null ? r.amountMinor : 0)
-      + (r.nextRun <= cobro.nextRun ? r.amountMinor : 0), 0);
-  const [ini] = rangoMes(mes);
-  const dias = Math.max(1, new Date(ahora).getDate());
-  const variable = movs
-    .filter((t) => t.type === TxType.GASTO && !t.recurringId && t.date >= ini && t.date <= ahora)
-    .reduce((s, t) => s + t.amountMinor, 0);
-  const faltan = Math.max(0, Math.ceil((cobro.nextRun - ahora) / 86_400_000));
-  const quedanMinor = disponible - habituales - Math.round((variable / dias) * faltan);
-  return { cobro, faltan, quedanMinor };
+      + (r.nextRun <= hasta ? r.amountMinor : 0), 0);
+
+  const porId = new Map(transactions.map((t) => [t.id, t]));
+  const hace30 = ahora - 30 * 86_400_000;
+  let salio30 = 0;
+  for (const i of imputaciones) {
+    if (i.amountMinor >= 0 || !gastables.has(i.jarId)) continue;
+    const t = porId.get(i.txId);
+    if (!t || t.recurringId || t.date < hace30 || t.date > ahora) continue;
+    salio30 -= i.amountMinor;
+  }
+  const ritmoDiario = salio30 / 30;
+  const dias = Math.max(1, Math.ceil((hasta - ahora) / 86_400_000));
+  const libre = disponible - habituales;
+  return {
+    cobro,
+    hasta,
+    dias,
+    /** Lo que pueden gastar cada día sin quedarse cortos antes del cobro. */
+    porDiaMinor: Math.floor(Math.max(0, libre) / dias),
+    /** Con lo que llegan al cobro si siguen al ritmo de ahora. Negativo: faltan. */
+    llegaConMinor: Math.round(libre - ritmoDiario * dias),
+  };
 }
 
 export function TarjetaComoVa({ mes, movs }: { mes: string; movs: Transaction[] }) {
-  const { transactions, accounts, adjustments, household, categoriasTodas, recurring } = useStore();
+  const {
+    transactions, accounts, adjustments, household, categoriasTodas, recurring, budgets, jars, imputaciones,
+  } = useStore();
   const moneda = household?.currency ?? 'USD';
-  const crecio = useMemo(() => categoriaQueMasCrecio(movs, mes, categoriasTodas), [movs, mes, categoriasTodas]);
-  const salario = useMemo(
-    () => (mes === claveMes(Date.now()) ? llegaAlCobro(accounts, recurring, movs, mes) : null),
-    [accounts, recurring, movs, mes],
+  const crecio = useMemo(
+    () => categoriaQueMasCrecio(movs, mes, categoriasTodas, budgets),
+    [movs, mes, categoriasTodas, budgets],
+  );
+  const plata = useMemo(
+    () => (mes === claveMes(Date.now()) ? plataParaGastar(jars, imputaciones, transactions, recurring) : null),
+    [jars, imputaciones, transactions, recurring, mes],
   );
   const i = useMemo(
     () => indicadoresDelMes(movs, transactions, accounts, adjustments ?? [], mes),
@@ -153,9 +192,7 @@ export function TarjetaComoVa({ mes, movs }: { mes: string; movs: Transaction[] 
   // salió hasta hoy: a mitad de mes siempre parecería que van bárbaro.
   const contraNormal = i.gastoNormalMinor ? (r.proyeccionMinor - i.gastoNormalMinor) / i.gastoNormalMinor : null;
   const colchon = i.mesesDeColchon === null ? null : Math.max(0, i.mesesDeColchon);
-  // Lo que queda de lo normal, repartido en los días que faltan (hoy incluido).
-  const diasQuedan = r.diasMes - r.dias + 1;
-  const quedaNormal = i.gastoNormalMinor === null ? null : i.gastoNormalMinor - (r.proyeccionMinor * r.dias) / r.diasMes;
+  const diaCorto = (ms: number) => new Date(ms).toLocaleDateString('es', { day: 'numeric', month: 'short' });
 
   return (
     <Tarjeta>
@@ -194,41 +231,36 @@ export function TarjetaComoVa({ mes, movs }: { mes: string; movs: Transaction[] 
         {r.mayor && (
           <Dato etiqueta="El gasto más grande" valor={compacto(r.mayor.amountMinor)} detalle={r.mayor.description} />
         )}
-        {r.actual && quedaNormal !== null && (
-          quedaNormal >= 0 ? (
-            <Dato
-              etiqueta="Por día sin pasarse"
-              valor={compacto(Math.floor(quedaNormal / diasQuedan))}
-              detalle={`${diasQuedan} ${diasQuedan === 1 ? 'día queda' : 'días quedan'}`}
-            />
-          ) : (
-            <Dato etiqueta="Ya se pasaron" valor={compacto(-quedaNormal)} detalle="de lo normal" color="text-red-500" />
-          )
+        {plata && (
+          <Dato
+            etiqueta="Pueden gastar"
+            valor={`${compacto(plata.porDiaMinor)} al día`}
+            detalle={`hasta el ${diaCorto(plata.hasta)}`}
+            color={plata.porDiaMinor === 0 ? 'text-red-500' : undefined}
+          />
         )}
         {crecio && (
           <Dato
-            etiqueta="Lo que más creció"
+            etiqueta="Gastaron más en"
             valor={crecio.category.name}
-            detalle={`+${compacto(crecio.subioMinor)} de más`}
+            detalle={`+${compacto(crecio.subioMinor)} de lo usual`}
           />
         )}
-        {salario && (
+        {plata?.cobro && (
           <div className="col-span-2 superficie-2 rounded-2xl p-3 flex items-center justify-between gap-3 min-w-0">
             <div className="min-w-0">
-              <p className="t-nota txt-3 truncate">{salario.cobro.name}</p>
+              <p className="t-nota txt-3 truncate">{plata.cobro.name}</p>
               <p className="t-fila font-semibold tabular mt-0.5 txt truncate">
-                {salario.faltan === 0 ? 'Hoy' : `En ${salario.faltan} ${salario.faltan === 1 ? 'día' : 'días'}`}
+                {`En ${plata.dias} ${plata.dias === 1 ? 'día' : 'días'}`}
               </p>
-              <p className="t-nota txt-3 tabular truncate">
-                {new Date(salario.cobro.nextRun).toLocaleDateString('es', { day: 'numeric', month: 'short' })}
-              </p>
+              <p className="t-nota txt-3 tabular truncate">{diaCorto(plata.cobro.nextRun)}</p>
             </div>
             <div className="text-right min-w-0">
-              <p className="t-nota txt-3 truncate">{salario.quedanMinor >= 0 ? 'La plata llega' : 'No llega'}</p>
-              <p className={cn('t-fila font-semibold tabular mt-0.5 truncate', colorDe(salario.quedanMinor))}>
-                {compacto(Math.abs(salario.quedanMinor))}
+              <p className="t-nota txt-3 truncate">{plata.llegaConMinor >= 0 ? 'La plata llega' : 'No llega'}</p>
+              <p className={cn('t-fila font-semibold tabular mt-0.5 truncate', colorDe(plata.llegaConMinor))}>
+                {compacto(Math.abs(plata.llegaConMinor))}
               </p>
-              <p className="t-nota txt-3 truncate">{salario.quedanMinor >= 0 ? 'sobran' : 'faltan'}</p>
+              <p className="t-nota txt-3 truncate">{plata.llegaConMinor >= 0 ? 'sobran' : 'faltan'}</p>
             </div>
           </div>
         )}

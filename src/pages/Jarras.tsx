@@ -803,18 +803,19 @@ interface Borrador {
   color: string;
   icon: string;
   acumula: boolean;
+  paraGastar: boolean;
   fillKind: 'porcentaje' | 'fijo' | 'resto';
   fillMinor: number | null;
 }
 
 /** Los seis frascos de siempre, para una economia personal que arranca. */
 const FRASCOS_CASA: Omit<Borrador, 'id'>[] = [
-  { name: 'Necesidades', percentageBp: 5500, color: '#3b82f6', icon: 'house', acumula: false, fillKind: 'porcentaje', fillMinor: null },
-  { name: 'Ahorro largo plazo', percentageBp: 1000, color: '#10b981', icon: 'piggy-bank', acumula: true, fillKind: 'porcentaje', fillMinor: null },
-  { name: 'Educación', percentageBp: 1000, color: '#8b5cf6', icon: 'graduation-cap', acumula: false, fillKind: 'porcentaje', fillMinor: null },
-  { name: 'Diversión', percentageBp: 1000, color: '#ec4899', icon: 'party-popper', acumula: false, fillKind: 'porcentaje', fillMinor: null },
-  { name: 'Libertad financiera', percentageBp: 1000, color: '#f59e0b', icon: 'trending-up', acumula: true, fillKind: 'porcentaje', fillMinor: null },
-  { name: 'Donaciones', percentageBp: 500, color: '#f43f5e', icon: 'heart-handshake', acumula: false, fillKind: 'porcentaje', fillMinor: null },
+  { name: 'Necesidades', percentageBp: 5500, color: '#3b82f6', icon: 'house', acumula: false, paraGastar: true, fillKind: 'porcentaje', fillMinor: null },
+  { name: 'Ahorro largo plazo', percentageBp: 1000, color: '#10b981', icon: 'piggy-bank', acumula: true, paraGastar: false, fillKind: 'porcentaje', fillMinor: null },
+  { name: 'Educación', percentageBp: 1000, color: '#8b5cf6', icon: 'graduation-cap', acumula: false, paraGastar: true, fillKind: 'porcentaje', fillMinor: null },
+  { name: 'Diversión', percentageBp: 1000, color: '#ec4899', icon: 'party-popper', acumula: false, paraGastar: true, fillKind: 'porcentaje', fillMinor: null },
+  { name: 'Libertad financiera', percentageBp: 1000, color: '#f59e0b', icon: 'trending-up', acumula: true, paraGastar: true, fillKind: 'porcentaje', fillMinor: null },
+  { name: 'Donaciones', percentageBp: 500, color: '#f43f5e', icon: 'heart-handshake', acumula: false, paraGastar: true, fillKind: 'porcentaje', fillMinor: null },
 ];
 
 /**
@@ -823,10 +824,10 @@ const FRASCOS_CASA: Omit<Borrador, 'id'>[] = [
  * puede ser de $50 o de $5.000 sin tocar nada.
  */
 const FRASCOS_NEGOCIO: Omit<Borrador, 'id'>[] = [
-  { name: 'Impuestos', percentageBp: 2000, color: '#f43f5e', icon: 'landmark', acumula: true, fillKind: 'porcentaje', fillMinor: null },
-  { name: 'Insumos', percentageBp: 1000, color: '#f59e0b', icon: 'package', acumula: false, fillKind: 'porcentaje', fillMinor: null },
-  { name: 'Publicidad', percentageBp: 1000, color: '#8b5cf6', icon: 'megaphone', acumula: false, fillKind: 'porcentaje', fillMinor: null },
-  { name: 'Para repartir', percentageBp: 0, color: '#10b981', icon: 'hand-coins', acumula: true, fillKind: 'resto', fillMinor: null },
+  { name: 'Impuestos', percentageBp: 2000, color: '#f43f5e', icon: 'landmark', acumula: true, paraGastar: false, fillKind: 'porcentaje', fillMinor: null },
+  { name: 'Insumos', percentageBp: 1000, color: '#f59e0b', icon: 'package', acumula: false, paraGastar: false, fillKind: 'porcentaje', fillMinor: null },
+  { name: 'Publicidad', percentageBp: 1000, color: '#8b5cf6', icon: 'megaphone', acumula: false, paraGastar: false, fillKind: 'porcentaje', fillMinor: null },
+  { name: 'Para repartir', percentageBp: 0, color: '#10b981', icon: 'hand-coins', acumula: true, paraGastar: false, fillKind: 'resto', fillMinor: null },
 ];
 
 function EditorJarras({ abierta, alCerrar, jarras, alGuardar }: {
@@ -875,7 +876,7 @@ function EditorJarras({ abierta, alCerrar, jarras, alGuardar }: {
       suyas.length > 0
         ? suyas.map((j) => ({
           id: j.id, name: j.name, percentageBp: j.percentageBp, color: j.color,
-          icon: j.icon, acumula: j.acumula, fillKind: j.fillKind, fillMinor: j.fillMinor,
+          icon: j.icon, acumula: j.acumula, paraGastar: j.paraGastar, fillKind: j.fillKind, fillMinor: j.fillMinor,
         }))
         : (clase === 'negocio' ? FRASCOS_NEGOCIO : FRASCOS_CASA).map((b) => ({ ...b })),
     );
@@ -1198,6 +1199,25 @@ function EditorJarras({ abierta, alCerrar, jarras, alGuardar }: {
                   : 'Se lee por mes, como un gasto corriente'}
               </span>
             </button>
+
+            {/* Lo que cuentan «por día sin pasarse» y «llega al salario». */}
+            <button
+              onClick={() => cambiar(i, 'paraGastar', !b.paraGastar)}
+              className="w-full flex items-center gap-2.5 text-left"
+            >
+              <div className={cn(
+                'w-10 h-6 rounded-full p-0.5 transition-colors shrink-0',
+                b.paraGastar ? 'bg-marca-500' : 'superficie borde border',
+              )}>
+                <div className={cn(
+                  'w-5 h-5 rounded-full bg-white shadow transition-transform',
+                  b.paraGastar && 'translate-x-4',
+                )} />
+              </div>
+              <span className="t-nota txt-2 leading-snug">
+                {b.paraGastar ? 'Es plata para gastar' : 'Ya tiene destino: no es para gastar'}
+              </span>
+            </button>
           </div>
         ))}
 
@@ -1205,7 +1225,7 @@ function EditorJarras({ abierta, alCerrar, jarras, alGuardar }: {
           variante="secundario"
           onClick={() => setBorradores((p) => [...p, {
             name: 'Nueva jarra', percentageBp: 0, color: COLORES[p.length % COLORES.length],
-            icon: 'piggy-bank', acumula: false, fillKind: 'porcentaje', fillMinor: null,
+            icon: 'piggy-bank', acumula: false, paraGastar: false, fillKind: 'porcentaje', fillMinor: null,
           }])}
           className="w-full"
         >
@@ -1224,7 +1244,7 @@ function EditorJarras({ abierta, alCerrar, jarras, alGuardar }: {
                 .filter((j) => j.entityId !== entidad)
                 .map((j) => ({
                   id: j.id, name: j.name, percentageBp: j.percentageBp, color: j.color,
-                  icon: j.icon, acumula: j.acumula, entityId: j.entityId,
+                  icon: j.icon, acumula: j.acumula, paraGastar: j.paraGastar, entityId: j.entityId,
                   fillKind: j.fillKind, fillMinor: j.fillMinor,
                 }));
               const propias = borradores

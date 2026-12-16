@@ -279,6 +279,12 @@ export interface Jar {
    */
   acumula: boolean;
   /**
+   * Si es plata para gastar (Necesidades, Diversión). Los ahorros, la
+   * publicidad, los impuestos y las herramientas ya tienen destino: no cuentan
+   * para «cuánto pueden gastar por día» ni para «si llega al salario».
+   */
+  paraGastar: boolean;
+  /**
    * Porcentaje en puntos base: 2,5% se guarda como 250, no como 0.025.
    * Entero otra vez, por el mismo motivo que los montos.
    */
@@ -388,6 +394,9 @@ export interface Budget {
   icon: string | null;
   /** Cuánto dura. Ver DURACIONES. */
   duracion: Duracion;
+  /** Solo en 'personalizado': el primer y el último instante (epoch ms). */
+  desde: number | null;
+  hasta: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -396,16 +405,18 @@ export interface Budget {
  * Cuánto dura un presupuesto:
  *   evento   hasta que lo cierren (un viaje, un video)
  *   mes      un solo mes, el de `period`
- *   mensual  se renueva cada mes
- *   anual    se renueva cada año
+ *   mensual        se renueva cada mes
+ *   anual          un año, el de `period`
+ *   personalizado  entre dos fechas elegidas (desde, hasta)
  */
-export const DURACIONES = ['evento', 'mes', 'mensual', 'anual'] as const;
+export const DURACIONES = ['evento', 'mes', 'mensual', 'anual', 'personalizado'] as const;
 export type Duracion = typeof DURACIONES[number];
 export const DURACION_LABEL: Record<Duracion, string> = {
   evento: 'Un evento',
-  mes: 'Un solo mes',
+  mes: 'Un mes',
   mensual: 'Cada mes',
-  anual: 'Cada año',
+  anual: 'Un año',
+  personalizado: 'Personalizado',
 };
 
 /** Un presupuesto de evento es el que tiene nombre. */

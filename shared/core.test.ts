@@ -33,7 +33,7 @@ const cuenta = (p: Partial<Account>): Account => ({
 
 const jarra = (id: string, bp: number, orden: number, acumula = false, extra: Partial<Jar> = {}): Jar => ({
   id, householdId: 'h', name: id, percentageBp: bp, color: '#000', icon: 'jar',
-  displayOrder: orden, createdAt: 0, balanceMinor: 0, acumula,
+  displayOrder: orden, createdAt: 0, balanceMinor: 0, acumula, paraGastar: false,
   entityId: null, fillKind: 'porcentaje', fillMinor: null, ...extra,
 });
 

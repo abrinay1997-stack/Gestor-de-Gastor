@@ -21,7 +21,7 @@ const reparto = (p: Partial<Transaction> = {}) => ({
 } as Pick<Transaction, 'type' | 'amountMinor' | 'distributeToJars' | 'jarId' | 'categoryId' | 'entityId'>);
 
 const jarra = (id: string): Jar => ({
-  id, householdId: 'h', name: id, acumula: false, percentageBp: 10_000,
+  id, householdId: 'h', name: id, acumula: false, paraGastar: false, percentageBp: 10_000,
   color: '#000', icon: 'jar', displayOrder: 0, createdAt: 0, balanceMinor: 0,
   entityId: 'e1', fillKind: 'porcentaje', fillMinor: null,
 });

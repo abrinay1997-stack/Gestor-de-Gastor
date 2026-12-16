@@ -286,6 +286,7 @@ export async function guardarJarras(req: Request, env: Env, sesion: Sesion): Pro
       displayOrder: i,
       createdAt: t,
       acumula: booleano(o.acumula ?? false),
+      paraGastar: booleano(o.paraGastar ?? false),
       entityId: idOpcional(o.entityId, 'entityId'),
       fillKind: unoDe(o.fillKind ?? 'porcentaje', FORMAS_DE_LLENAR, 'fillKind'),
       fillMinor: o.fillMinor === undefined || o.fillMinor === null
@@ -327,17 +328,18 @@ export async function guardarJarras(req: Request, env: Env, sesion: Sesion): Pro
     ...jarras.map((j) =>
       env.DB.prepare(
         `INSERT INTO jar (id, household_id, name, percentage_bp, color, icon,
-                          display_order, acumula, entity_id, fill_kind, fill_minor, created_at)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)
+                          display_order, acumula, entity_id, fill_kind, fill_minor, created_at,
+                          para_gastar)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
          ON CONFLICT(id) DO UPDATE SET
            name=excluded.name, percentage_bp=excluded.percentage_bp,
            color=excluded.color, icon=excluded.icon,
            display_order=excluded.display_order, acumula=excluded.acumula,
            entity_id=excluded.entity_id, fill_kind=excluded.fill_kind,
-           fill_minor=excluded.fill_minor`,
+           fill_minor=excluded.fill_minor, para_gastar=excluded.para_gastar`,
       ).bind(j.id, sesion.householdId, j.name, j.percentageBp, j.color, j.icon,
              j.displayOrder, j.acumula ? 1 : 0, j.entityId, j.fillKind, j.fillMinor,
-             j.createdAt),
+             j.createdAt, j.paraGastar ? 1 : 0),
     ),
   ];
 
@@ -415,21 +417,33 @@ export async function guardarPresupuesto(req: Request, env: Env, sesion: Sesion)
   const mesActual = `${hoy.getUTCFullYear()}-${String(hoy.getUTCMonth() + 1).padStart(2, '0')}`;
   const period = tiene('period') ? periodo(body.period, 'period') : previo?.period ?? mesActual;
 
+  // Las dos fechas solo cuentan en uno personalizado, y ahí son obligatorias.
+  const fechaOpc = (k: 'desde' | 'hasta') => (tiene(k)
+    ? (body[k] === null ? null : entero(body[k], k, { min: 0, max: 9_999_999_999_999 }))
+    : previo?.[k] ?? null);
+  const desde = duracion === 'personalizado' ? fechaOpc('desde') : null;
+  const hasta = duracion === 'personalizado' ? fechaOpc('hasta') : null;
+  if (duracion === 'personalizado') {
+    if (desde === null || hasta === null) return error('Elige la fecha de inicio y la final', 400);
+    if (hasta < desde) return error('La fecha final no puede ser antes de la de inicio', 400);
+  }
+
   try {
     if (previo) {
       await env.DB.prepare(
         `UPDATE budget SET name = ?1, duracion = ?2, amount_minor = ?3, category_id = ?4,
-                           entity_id = ?5, icon = ?6, closed_at = ?7, period = ?8, updated_at = ?9
+                           entity_id = ?5, icon = ?6, closed_at = ?7, period = ?8, updated_at = ?9,
+                           desde = ?12, hasta = ?13
           WHERE id = ?10 AND household_id = ?11`,
       ).bind(nombre, duracion, amountMinor, categoryId, entityId, icono, cerrado, period, t,
-        id, sesion.householdId).run();
+        id, sesion.householdId, desde, hasta).run();
     } else {
       await env.DB.prepare(
         `INSERT INTO budget (id, household_id, name, duracion, category_id, amount_minor, period,
-                             closed_at, created_at, updated_at, entity_id, icon)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?9,?10,?11)`,
+                             closed_at, created_at, updated_at, entity_id, icon, desde, hasta)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?9,?10,?11,?12,?13)`,
       ).bind(id, sesion.householdId, nombre, duracion, categoryId, amountMinor, period,
-        cerrado, t, entityId, icono).run();
+        cerrado, t, entityId, icono, desde, hasta).run();
     }
   } catch (e) {
     if (String(e).includes('UNIQUE')) {

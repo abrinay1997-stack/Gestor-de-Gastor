@@ -35,12 +35,12 @@ export const CATEGORIAS_INICIALES: {
  * tira en ningun caso: se queda en la jarra.
  */
 export const JARRAS_INICIALES: {
-  name: string; percentageBp: number; icon: string; color: string; acumula: boolean;
+  name: string; percentageBp: number; icon: string; color: string; acumula: boolean; paraGastar: boolean;
 }[] = [
-  { name: 'Necesidades', percentageBp: 5500, icon: 'house', color: '#3b82f6', acumula: false },
-  { name: 'Ahorro largo plazo', percentageBp: 1000, icon: 'piggy-bank', color: '#10b981', acumula: true },
-  { name: 'Educación', percentageBp: 1000, icon: 'graduation-cap', color: '#8b5cf6', acumula: false },
-  { name: 'Diversión', percentageBp: 1000, icon: 'party-popper', color: '#ec4899', acumula: false },
-  { name: 'Libertad financiera', percentageBp: 1000, icon: 'trending-up', color: '#f59e0b', acumula: true },
-  { name: 'Donaciones', percentageBp: 500, icon: 'heart-handshake', color: '#f43f5e', acumula: false },
+  { name: 'Necesidades', percentageBp: 5500, icon: 'house', color: '#3b82f6', acumula: false, paraGastar: true },
+  { name: 'Ahorro largo plazo', percentageBp: 1000, icon: 'piggy-bank', color: '#10b981', acumula: true, paraGastar: false },
+  { name: 'Educación', percentageBp: 1000, icon: 'graduation-cap', color: '#8b5cf6', acumula: false, paraGastar: true },
+  { name: 'Diversión', percentageBp: 1000, icon: 'party-popper', color: '#ec4899', acumula: false, paraGastar: true },
+  { name: 'Libertad financiera', percentageBp: 1000, icon: 'trending-up', color: '#f59e0b', acumula: true, paraGastar: true },
+  { name: 'Donaciones', percentageBp: 500, icon: 'heart-handshake', color: '#f43f5e', acumula: false, paraGastar: true },
 ];

@@ -114,12 +114,6 @@ export function AppLayout({ solapa, alCambiar, alAgregar, children }: {
     alCambiar(s);
   };
 
-  // Analisis y Consejero no estan en la barra. Sin esto la luz se quedaba
-  // sobre "Inicio" y parecia que estabas en Inicio estando en otro lado.
-  const indice = enBarra.findIndex((d) => d.id === solapa);
-  const enLaBarra = indice >= 0;
-  const activa = enLaBarra ? indice : 0;
-  const n = enBarra.length;
 
   return (
     <div className="min-h-dvh flex flex-col md:flex-row">
@@ -258,7 +252,7 @@ export function AppLayout({ solapa, alCambiar, alAgregar, children }: {
         style={{
           bottom: compacto
             ? 'calc(3.75rem + var(--piso))'
-            : 'calc(5rem + var(--piso))',
+            : 'calc(5.4rem + var(--piso))',
           transitionTimingFunction: 'cubic-bezier(.32,.72,0,1)',
         }}
       >
@@ -266,29 +260,17 @@ export function AppLayout({ solapa, alCambiar, alAgregar, children }: {
       </button>}
 
       {/* Barra inferior flotante, solo en celular.
-          Sin etiquetas: eran las que la hacian alta, y cinco iconos de casa,
-          recibo, chanchito, billetera y engranaje no necesitan que les
-          expliquen. Al bajar se encoge entera, como la de Instagram, en vez
-          de esconder un texto que ya no existe. */}
+          Cada icono con su nombre debajo, centrados. Al bajar se encoge y los
+          nombres se van; al subir vuelven. Se marca solo el icono elegido. */}
       <nav
-        className="md:hidden fixed inset-x-0 flex justify-center px-3 pointer-events-none z-30"
+        className="md:hidden fixed inset-x-0 flex justify-center px-3 max-[380px]:px-1.5 pointer-events-none z-30"
         style={{ bottom: 'var(--piso)' }}
       >
         <div className={cn(
-          'barra-flotante pointer-events-auto relative w-full max-w-[430px] rounded-[26px] px-2',
+          'barra-flotante pointer-events-auto relative w-full max-w-[430px] rounded-[26px] px-1 max-[380px]:px-0.5',
           compacto ? 'py-0.5' : 'py-1.5',
         )}>
           <div className="relative flex w-full">
-            {enLaBarra && (
-              <span
-                aria-hidden="true"
-                className="luz-deslizante"
-                style={{
-                  width: `${100 / n}%`,
-                  transform: `translateX(${activa * 100}%)`,
-                }}
-              />
-            )}
             {enBarra.map((d) => (
               <button
                 key={d.id}
@@ -296,18 +278,30 @@ export function AppLayout({ solapa, alCambiar, alAgregar, children }: {
                 aria-current={solapa === d.id ? 'page' : undefined}
                 aria-label={d.etiqueta}
                 className={cn(
-                  'relative z-10 flex-1 flex items-center justify-center min-w-12 rounded-2xl',
+                  'relative z-10 flex-1 basis-0 min-w-0 flex flex-col items-center justify-center rounded-2xl',
                   'transition-[height,transform,color] duration-[280ms] active:scale-[0.92]',
-                  compacto ? 'h-11' : 'h-13',
+                  compacto ? 'h-11' : 'h-[3.6rem]',
                   solapa === d.id ? 'text-marca-600 dark:text-marca-500' : 'txt-3',
                 )}
                 style={{ transitionTimingFunction: 'cubic-bezier(.32,.72,0,1)' }}
               >
                 <Icono
                   nombre={d.icono}
-                  size={compacto ? 23 : 25}
-                  className="transition-[width,height] duration-[280ms]"
+                  size={compacto ? 23 : 22}
+                  className="transition-[width,height] duration-[280ms] shrink-0"
                 />
+                {/* El nombre se va cuando la barra se achica al bajar, y vuelve
+                    cuando se agranda. */}
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'block text-center text-[10px] max-[380px]:text-[9px] leading-none font-medium tracking-[-0.01em] whitespace-nowrap',
+                    'transition-[opacity,max-height,margin] duration-[280ms] overflow-hidden',
+                    compacto ? 'opacity-0 max-h-0 mt-0' : 'opacity-100 max-h-4 mt-1',
+                  )}
+                >
+                  {d.etiqueta}
+                </span>
               </button>
             ))}
           </div>

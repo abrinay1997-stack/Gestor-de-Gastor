@@ -82,6 +82,7 @@ export const aJar = (f: Fila): Jar => ({
   displayOrder: int(f.display_order),
   createdAt: int(f.created_at),
   acumula: bool(f.acumula),
+  paraGastar: bool(f.para_gastar),
   entityId: strOpt(f.entity_id),
   fillKind: (['porcentaje', 'fijo', 'resto'] as const).includes(f.fill_kind as 'fijo')
     ? (f.fill_kind as 'porcentaje' | 'fijo' | 'resto')
@@ -177,6 +178,8 @@ export const aBudget = (f: Fila): Budget => ({
   duracion: (DURACIONES as readonly string[]).includes(str(f.duracion))
     ? (str(f.duracion) as Duracion)
     : (strOpt(f.name) ? 'evento' : 'mes'),
+  desde: intOpt(f.desde),
+  hasta: intOpt(f.hasta),
 });
 
 export const aMember = (f: Fila): Member => ({
