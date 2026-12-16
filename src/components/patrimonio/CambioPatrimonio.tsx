@@ -180,7 +180,7 @@ export function GraficoPatrimonio() {
       />,
   ];
   return (
-    <Tarjeta>
+    <Tarjeta borde={4}>
       <div className="flex items-baseline justify-between gap-3 mb-3">
         <h2 className="t-seccion font-semibold txt">Patrimonio al cierre</h2>
         <p className="t-fila font-semibold tabular txt shrink-0">

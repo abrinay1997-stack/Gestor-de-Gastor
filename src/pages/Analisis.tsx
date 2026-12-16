@@ -248,7 +248,7 @@ export function Analisis() {
       {/* Balance mensual: barras que cruzan el cero, verde arriba y rojo
           abajo, con la linea del acumulado encima. */}
       {mesesConDatos > 1 && (
-        <Tarjeta>
+        <Tarjeta borde={3}>
           <h2 className="t-seccion font-semibold txt mb-1">Balance mes a mes</h2>
           <p className="t-nota txt-3 mb-3">Lo que quedó cada mes. La línea azul es el acumulado.</p>
           <div className="h-52">

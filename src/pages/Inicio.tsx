@@ -94,7 +94,7 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
 
   const secciones: Record<SeccionInicio, React.ReactNode> = {
     'resumen': (
-      <Tarjeta>
+      <Tarjeta borde={6}>
         <div className="flex items-baseline justify-between gap-2 mb-3">
           {/* El mismo título que «En qué se fue» o «Quién gastó»: son todos el
               encabezado de una tarjeta del Inicio y no hay ninguna razón para
@@ -198,7 +198,7 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
     ) : null,
 
     'por-categoria': gastoPorCat.length > 0 ? (
-      <Tarjeta>
+      <Tarjeta borde={1}>
         <h2 className="t-seccion font-semibold txt mb-3.5">En qué se fue</h2>
         <div className="space-y-3">
           {gastoPorCat.map(({ category, totalMinor }) => (
@@ -317,7 +317,7 @@ export function HeroPatrimonio({ montoMinor, moneda, pie, extra, accion, alineac
   const izquierda = alineacion === 'izquierda';
 
   return (
-    <Tarjeta principal>
+    <Tarjeta principal borde={0}>
       <div className={cn(
         izquierda ? 'flex items-start justify-between gap-3' : 'relative text-center',
       )}>
