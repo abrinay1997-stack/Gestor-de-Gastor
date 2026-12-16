@@ -34,7 +34,7 @@ export function aplicarTema(tema: Tema): void {
   raiz.style.colorScheme = base === 'auto' ? 'light dark' : base === 'oscuro' ? 'dark' : 'light';
   // La barra de estado del teléfono sigue al tema. En automático cada <meta>
   // vuelve a su media query; con un tema fijo, las dos dicen lo mismo.
-  const fondoClaro = temporada === 'navidad' ? '#fbf3ea' : '#f2f2f7';
+  const fondoClaro = temporada === 'navidad' ? '#f2dfe1' : '#f2f2f7';
   document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
     const original = m.dataset.original ?? m.media;
     m.dataset.original = original;

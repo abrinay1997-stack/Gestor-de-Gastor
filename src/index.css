@@ -677,10 +677,10 @@
   --rojo-navidad: #c8102e;
   --verde-navidad: #0b6b3a;
   --dorado-navidad: #d4a72c;
-  --fondo: #fff7f7;
-  --superficie: #ffffff;
-  --superficie-2: #fbeaea;
-  --borde: #f3cfd2;
+  --fondo: #f2dfe1;
+  --superficie: #fffafa;
+  --superficie-2: #f8e9ea;
+  --borde: #e9cdd0;
   --texto: #2a1416;
   --texto-2: #5c3a3e;
   --texto-3: #7b585c;
@@ -694,7 +694,9 @@
 :root[data-temporada='navidad'] .tarjeta {
   position: relative;
   border: 5px solid transparent;
-  box-shadow: 0 8px 22px -14px rgb(120 10 30 / 0.35);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.8) inset,
+    0 10px 24px -14px rgb(120 10 30 / 0.5);
   background:
     linear-gradient(var(--superficie), var(--superficie)) padding-box,
     var(--textura) border-box;
