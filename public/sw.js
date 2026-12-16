@@ -9,7 +9,7 @@
  *   como si fuera actual es peor que no mostrar nada.
  */
 
-const CACHE = 'gastos-v1';
+const CACHE = 'economy-v2';
 const ESENCIALES = ['/', '/icono.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

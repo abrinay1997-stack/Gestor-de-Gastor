@@ -4,7 +4,7 @@ import {
   autorDe, balancePorMes, calcularJarras, cambioPatrimonio, calcularPatrimonio, calcularSaldos,
   efectoEnCuenta, entidadDe, entidadPorDefecto, flujoDeJarras, imputacionJarras,
   indexarCategorias, jarrasDe, porPersona, repartirEnJarras, resultadoPorEntidad,
-  resumir, sinAsignar, validarJarras,
+  resumir, saldoCorrido, sinAsignar, validarJarras,
 } from './domain.ts';
 import { generarCodigo } from './codigo.ts';
 import { periodoMes } from './periodo.ts';
@@ -966,5 +966,21 @@ describe('cambioPatrimonio (cuanto crecio la plata en el mes)', () => {
     expect(c.finMinor).toBe(200);
     expect(c.inicioMinor).toBe(150);
     expect(c.cambioMinor).toBe(50);
+  });
+});
+
+describe('saldoCorrido', () => {
+  it('da el saldo después de cada movimiento, del más nuevo al más viejo', () => {
+    const filas = saldoCorrido([
+      tx({ id: 'a', type: TxType.INGRESO, amountMinor: 10000, accountId: 'c1', date: 1 }),
+      tx({ id: 'b', type: TxType.GASTO, amountMinor: 2500, accountId: 'c1', date: 2 }),
+      tx({ id: 'c', type: TxType.TRANSFERENCIA, amountMinor: 1000, accountId: 'c2', destAccountId: 'c1', date: 3 }),
+      tx({ id: 'd', type: TxType.GASTO, amountMinor: 999, accountId: 'otra', date: 4 }),
+    ], 'c1', 8500);
+    expect(filas.map((f) => [f.tx.id, f.efectoMinor, f.saldoMinor])).toEqual([
+      ['c', 1000, 8500],
+      ['b', -2500, 7500],
+      ['a', 10000, 10000],
+    ]);
   });
 });

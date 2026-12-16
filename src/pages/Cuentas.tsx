@@ -12,7 +12,7 @@ import { formatMonto, montoPlano, parseMonto } from '@shared/money';
 import {
   ACCOUNT_CATEGORY_LABEL, AccountCategory, esActivo, type Account, type Adjustment,
 } from '@shared/types';
-import { calcularPatrimonio } from '@shared/domain';
+import { calcularPatrimonio, saldoCorrido } from '@shared/domain';
 import {
   Boton, Campo, COLORES, Ficha, FilaLista, Hoja, Icono, Lista, Selector, SelectorColor,
   Tarjeta, Vacio,
@@ -20,6 +20,9 @@ import {
 import { HeroPatrimonio } from './Inicio.tsx';
 import { useDescartar } from './Ajustes.tsx';
 import { cn } from '../lib/utils.ts';
+
+/** Renglones de «Cuadrar con el banco» que se ven antes de pedir más. */
+const RENGLONES = 30;
 
 const ICONOS: Record<AccountCategory, string> = {
   [AccountCategory.EFECTIVO]: 'banknote',
@@ -328,6 +331,8 @@ function FormularioCuenta({ abierta, alCerrar, editando }: {
           </div>
         )}
 
+        {editando && <CuadrarConBanco cuenta={editando} moneda={moneda} />}
+
         {historial.length > 0 && (
           <details className="rounded-2xl superficie-2 borde border overflow-hidden">
             <summary className="t-nota font-medium txt-2 px-3 py-2.5 cursor-pointer select-none">
@@ -386,5 +391,64 @@ function FormularioCuenta({ abierta, alCerrar, editando }: {
         </div>
       </div>
     </Hoja>
+  );
+}
+
+/**
+ * Cuadrar con el banco: los movimientos de la cuenta con el saldo que quedó
+ * después de cada uno, como la columna «Saldo» del estado de cuenta.
+ *
+ * Con muchos movimientos, comparar solo el saldo final no dice dónde está la
+ * diferencia. Comparando renglón por renglón contra la app del banco, el
+ * primero (de abajo hacia arriba) donde los saldos dejan de coincidir es el
+ * movimiento que falta, sobra o tiene otro monto.
+ */
+function CuadrarConBanco({ cuenta, moneda }: { cuenta: Account; moneda: string }) {
+  const { transactions } = useStore();
+  const [cuantos, setCuantos] = useState(RENGLONES);
+  const filas = useMemo(
+    () => saldoCorrido(transactions, cuenta.id, cuenta.balanceMinor),
+    [transactions, cuenta.id, cuenta.balanceMinor],
+  );
+  if (filas.length === 0) return null;
+
+  return (
+    <details className="rounded-2xl superficie-2 borde border overflow-hidden">
+      <summary className="t-nota font-medium txt-2 px-3 py-2.5 cursor-pointer select-none">
+        Cuadrar con el banco ({filas.length})
+      </summary>
+      <div className="px-3 pb-3">
+        <p className="t-nota txt-3 leading-relaxed mb-2">
+          El saldo después de cada movimiento, igual que en el estado de cuenta.
+          Compáralo con el del banco: donde dejan de coincidir está la diferencia.
+        </p>
+        <div className="grid grid-cols-[auto_1fr_auto_auto] gap-x-2.5 gap-y-1.5 t-nota items-baseline">
+          <span className="txt-3">Fecha</span>
+          <span className="txt-3">Movimiento</span>
+          <span className="txt-3 text-right">Monto</span>
+          <span className="txt-3 text-right">Saldo</span>
+          {filas.slice(0, cuantos).map(({ tx, efectoMinor, saldoMinor }) => (
+            <div key={tx.id} className="contents">
+              <span className="txt-3 tabular whitespace-nowrap">
+                {new Date(tx.date).toLocaleDateString('es', { day: 'numeric', month: 'short' })}
+              </span>
+              <span className="txt-2 truncate">{tx.description || '—'}</span>
+              <span className={cn('tabular text-right whitespace-nowrap', efectoMinor < 0 ? 'txt-2' : 'text-marca-600 dark:text-marca-500')}>
+                {efectoMinor > 0 ? '+' : efectoMinor < 0 ? '−' : ''}{formatMonto(Math.abs(efectoMinor), moneda)}
+              </span>
+              <span className="tabular text-right font-semibold txt whitespace-nowrap">{formatMonto(saldoMinor, moneda)}</span>
+            </div>
+          ))}
+        </div>
+        {filas.length > cuantos && (
+          <button
+            onClick={() => setCuantos((n) => n + RENGLONES)}
+            className="mt-2.5 w-full min-h-10 rounded-xl t-nota font-medium text-marca-700 dark:text-marca-500 active:opacity-60"
+          >
+            Ver {Math.min(RENGLONES, filas.length - cuantos)} más
+          </button>
+        )}
+      </div>
+    </details>
   );
 }

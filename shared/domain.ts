@@ -50,6 +50,33 @@ export function efectoEnCuenta(tx: Transaction, accountId: string): number {
   }
 }
 
+/**
+ * Los movimientos de una cuenta con el saldo que quedó después de cada uno,
+ * del más nuevo al más viejo: la misma columna «Saldo» del estado de cuenta
+ * del banco. Sirve para cuadrar línea por línea: el primer renglón donde el
+ * saldo de la app y el del banco dejan de coincidir es donde está el error.
+ *
+ * Se calcula hacia atrás desde el saldo actual, así que una corrección de
+ * saldo (que reescribe el saldo inicial) mueve a la par todos los renglones
+ * anteriores a ella.
+ */
+export function saldoCorrido(
+  transactions: Transaction[],
+  accountId: string,
+  saldoActualMinor: number,
+): { tx: Transaction; efectoMinor: number; saldoMinor: number }[] {
+  const propios = transactions
+    .filter((t) => t.accountId === accountId || t.destAccountId === accountId)
+    .sort((a, b) => b.date - a.date || b.createdAt - a.createdAt);
+  let saldo = saldoActualMinor;
+  return propios.map((tx) => {
+    const efectoMinor = efectoEnCuenta(tx, accountId);
+    const fila = { tx, efectoMinor, saldoMinor: saldo };
+    saldo -= efectoMinor;
+    return fila;
+  });
+}
+
 /** Saldo real de cada cuenta: saldo inicial + todos sus movimientos. */
 export function calcularSaldos(
   accounts: Account[],

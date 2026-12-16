@@ -961,6 +961,19 @@ export function Store({ children }: { children: ReactNode }) {
     // nativos y las barras de scroll. Sin esto, un desplegable del sistema
     // sale claro sobre una app oscura.
     raiz.style.colorScheme = tema === 'auto' ? 'light dark' : tema === 'oscuro' ? 'dark' : 'light';
+    // La barra de estado del teléfono sigue al tema elegido. En automático
+    // cada <meta> vuelve a su media query; con un tema fijo, las dos dicen lo
+    // mismo y la barra no queda blanca sobre una app oscura (ni al revés).
+    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
+      const original = m.dataset.original ?? m.media;
+      m.dataset.original = original;
+      if (tema === 'auto') {
+        m.media = original;
+        m.content = original.includes('dark') ? '#000000' : '#f2f2f7';
+      } else {
+        m.content = tema === 'oscuro' ? '#000000' : '#f2f2f7';
+      }
+    });
   }, [estado.me?.theme]);
 
   const valor = useMemo(

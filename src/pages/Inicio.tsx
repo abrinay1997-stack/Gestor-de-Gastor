@@ -15,7 +15,7 @@ import {
 } from '@shared/domain';
 import { dentroDe, periodoMes, type Periodo } from '@shared/periodo';
 import {
-  SECCIONES_INICIO, TxType, type SeccionInicio, type Transaction,
+  SECCIONES_INICIO, TxType, type Member, type SeccionInicio, type Transaction,
 } from '@shared/types';
 import { fechaCorta } from '../lib/utils.ts';
 import {
@@ -140,32 +140,34 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
       />
     ),
 
-    'quien-gasto': members.length > 1 && resumen.gastoMinor > 0 ? (
+    'quien-gasto': members.length > 1 && (resumen.gastoMinor > 0 || resumen.ingresoMinor > 0) ? (
       <Tarjeta>
-        <h2 className="t-seccion font-semibold txt mb-3.5">Quién gastó</h2>
-        <div className="space-y-3">
-          {porPers.map(({ member, resumen: r }) => (
-            <div key={member.id} className="flex items-center gap-3">
-              <Avatar nombre={member.displayName} color={member.color} emoji={member.emoji} foto={member.photo} size={36} />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-baseline justify-between mb-1.5">
-                  <span className="t-fila font-medium txt truncate">
-                    {member.displayName}
-                    {member.id === me?.id && <span className="txt-3 font-normal"> (tú)</span>}
-                  </span>
-                  <span className="t-fila font-semibold tabular txt shrink-0 ml-2">
-                    {formatMonto(r.gastoMinor, moneda)}
-                  </span>
-                </div>
-                <Barra
-                  ratio={resumen.gastoMinor > 0 ? r.gastoMinor / resumen.gastoMinor : 0}
-                  color={member.color}
-                  fina
-                />
-              </div>
-            </div>
-          ))}
-        </div>
+        {/* Las dos caras de la misma pregunta en una sola tarjeta: quién sacó
+            plata y quién la trajo. Cada lista se ordena de mayor a menor. */}
+        {resumen.gastoMinor > 0 && (
+          <>
+            <h2 className="t-seccion font-semibold txt mb-3.5">Quién gastó</h2>
+            <ListaPersonas
+              filas={[...porPers].sort((a, b) => b.resumen.gastoMinor - a.resumen.gastoMinor)
+                .map(({ member, resumen: r }) => ({ member, montoMinor: r.gastoMinor }))}
+              totalMinor={resumen.gastoMinor}
+              meId={me?.id}
+              moneda={moneda}
+            />
+          </>
+        )}
+        {resumen.ingresoMinor > 0 && (
+          <>
+            <h2 className={cn('t-seccion font-semibold txt mb-3.5', resumen.gastoMinor > 0 && 'mt-5')}>Quién trajo</h2>
+            <ListaPersonas
+              filas={[...porPers].sort((a, b) => b.resumen.ingresoMinor - a.resumen.ingresoMinor)
+                .map(({ member, resumen: r }) => ({ member, montoMinor: r.ingresoMinor }))}
+              totalMinor={resumen.ingresoMinor}
+              meId={me?.id}
+              moneda={moneda}
+            />
+          </>
+        )}
       </Tarjeta>
     ) : null,
 
@@ -511,3 +513,33 @@ export function FilaMovimiento({ tx, alTocar, alEditar, sinFecha, deltaMinor, re
   );
 }
 
+
+/** Las filas de «Quién gastó» y «Quién trajo»: avatar, nombre, monto y barra. */
+function ListaPersonas({ filas, totalMinor, meId, moneda }: {
+  filas: { member: Member; montoMinor: number }[];
+  totalMinor: number;
+  meId?: string;
+  moneda: string;
+}) {
+  return (
+    <div className="space-y-3">
+      {filas.map(({ member, montoMinor }) => (
+        <div key={member.id} className="flex items-center gap-3">
+          <Avatar nombre={member.displayName} color={member.color} emoji={member.emoji} foto={member.photo} size={36} />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-baseline justify-between mb-1.5">
+              <span className="t-fila font-medium txt truncate">
+                {member.displayName}
+                {member.id === meId && <span className="txt-3 font-normal"> (tú)</span>}
+              </span>
+              <span className={'t-fila font-semibold tabular txt shrink-0 ml-2'}>
+                {formatMonto(montoMinor, moneda)}
+              </span>
+            </div>
+            <Barra ratio={totalMinor > 0 ? montoMinor / totalMinor : 0} color={member.color} fina />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -280,7 +280,7 @@ export function Consejero({ alVerMovimiento }: { alVerMovimiento: (tx: Transacti
           <Vacio
             icono="sparkles"
             titulo="Falta la clave"
-            texto="El consejero necesita una clave de la API de Claude cargada en los secretos de Cloudflare. Mientras tanto, el resto de la app funciona igual."
+            texto="El consejero necesita una clave de IA (MODEL_API_KEY de Meta o ANTHROPIC_API_KEY de Claude) cargada en los secretos de Cloudflare. Mientras tanto, el resto de la app funciona igual."
           />
           <p className="t-nota txt-3 text-center px-2 leading-relaxed -mt-2">
             Se carga una sola vez, desde la terminal:

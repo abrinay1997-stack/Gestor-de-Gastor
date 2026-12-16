@@ -128,7 +128,7 @@ export function AppLayout({ solapa, alCambiar, alAgregar, children }: {
           <div className="w-9 h-9 bg-marca-600 text-white border border-white/15 rounded-xl flex items-center justify-center shadow-md shadow-marca-600/25">
             <Icono nombre="wallet" size={18} />
           </div>
-          <span className="t-seccion font-semibold txt tracking-tight">Nuestros gastos</span>
+          <span className="t-seccion font-semibold txt tracking-tight">Economy</span>
         </div>
 
         <PastillaEntidad className="mb-4" />
