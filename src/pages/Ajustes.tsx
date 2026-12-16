@@ -25,7 +25,7 @@ import { useConfirmar } from '../components/ui/confirmar.tsx';
 import { PagosHabituales } from './ajustes/PagosHabituales.tsx';
 import { ConexionesIA } from './ajustes/ConexionesIA.tsx';
 import { cn } from '../lib/utils.ts';
-import { aplicarTema, esNavidad, temaEfectivo } from '../lib/tema.ts';
+import { aplicarTema, temaEfectivo } from '../lib/tema.ts';
 
 type Hoja1 = null | 'invitar' | 'password' | 'presupuestos' | 'presupuesto' | 'movimientos'
   | 'habituales' | 'categorias' | 'entidades' | 'perfil' | 'inicio' | 'papelera' | 'ia' | 'temas';
@@ -1635,7 +1635,6 @@ function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => vo
   const actual = me?.theme ?? 'auto';
   const [elegido, setElegido] = useState<Tema>(actual);
   useEffect(() => { setElegido(actual); }, [actual]);
-  const navidadAhora = esNavidad();
 
   async function elegir(t: Tema) {
     if (t === elegido) return;
@@ -1655,12 +1654,6 @@ function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => vo
   return (
     <Hoja abierta={abierta} alCerrar={alCerrar} titulo="Temas">
       <div className="space-y-4">
-        {navidadAhora && (
-          <p className="t-nota txt-2 superficie-2 rounded-2xl px-4 py-3 leading-relaxed">
-            🎄 Hasta el 31 de diciembre está puesto el navideño. El 1 de enero
-            vuelve el que elijas acá.
-          </p>
-        )}
         <div className="rounded-2xl superficie-2 overflow-hidden" role="radiogroup" aria-label="Tema">
           {TEMAS.map((t) => (
             <button
