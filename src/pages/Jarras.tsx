@@ -25,7 +25,6 @@ import { SelectorPeriodo } from '../components/ui/periodo.tsx';
 import { useConfirmar } from '../components/ui/confirmar.tsx';
 import { cn, fechaCorta } from '../lib/utils.ts';
 import { MontoAnimado } from '../components/ui/numero.tsx';
-import { TarjetaObjetivo } from '../components/plan/TarjetaObjetivo.tsx';
 
 
 const COLORES = ['#3b82f6', '#10b981', '#8b5cf6', '#ec4899', '#f59e0b', '#f43f5e', '#06b6d4', '#64748b'];
@@ -170,9 +169,6 @@ export function Jarras({ alVerMovimiento }: { alVerMovimiento: (tx: Transaction)
         </Tarjeta>
       ) : (
         <>
-          {/* El objetivo del mes: conciliar, objetivo y plan con las jarras. */}
-          <TarjetaObjetivo />
-
           {/* Ya no hay tarjeta de conciliacion permanente. El recuadro con
               "En jarras / Sin asignar" estaba siempre, incluso con todo
               cuadrado, que es el caso normal: mostraba dos numeros y tres

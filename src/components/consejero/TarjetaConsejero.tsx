@@ -24,6 +24,14 @@ type Consejo = { titulo: string; texto: string; accion: string };
 let enMemoria: { consejos: Consejo[]; clave: string; de: string; en: number } | null = null;
 const VIGENCIA = 6 * 3_600_000;
 
+/** Se pide apenas abre la app, para que la tarjeta llegue completa. */
+export function precargarConsejo(yo: string): void {
+  if (!yo || (enMemoria && enMemoria.de === yo && Date.now() - enMemoria.en < VIGENCIA)) return;
+  api.consejoSemana()
+    .then((r) => { enMemoria = { consejos: r.consejos, clave: r.clave, de: yo, en: Date.now() }; })
+    .catch(() => {});
+}
+
 export function TarjetaConsejero({ alVerMovimiento, alPreguntar }: {
   alVerMovimiento: (tx: Transaction) => void;
   alPreguntar: (pregunta?: string) => void;

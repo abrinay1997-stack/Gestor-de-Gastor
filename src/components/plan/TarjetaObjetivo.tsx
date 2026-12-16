@@ -31,6 +31,24 @@ const OBJETIVOS: { id: string; etiqueta: string; emoji: string }[] = [
   { id: 'otro', etiqueta: 'Otro', emoji: '✍️' },
 ];
 
+/**
+ * Lo último que se trajo del servidor. Se pide apenas abre la app (ver
+ * precargarPlan en App.tsx), así que al llegar a la pantalla la tarjeta ya
+ * está completa y no aparece de golpe después de lo demás.
+ */
+let guardado: PlanDelMes | null = null;
+let enCamino: Promise<PlanDelMes | null> | null = null;
+
+export function precargarPlan(): Promise<PlanDelMes | null> {
+  const mes = claveMes(Date.now());
+  if (guardado?.mes === mes) return Promise.resolve(guardado);
+  enCamino ??= api.plan(mes)
+    .then((d) => { guardado = d; return d; })
+    .catch(() => null)
+    .finally(() => { enCamino = null; });
+  return enCamino;
+}
+
 const nombreMes = (mes: string) =>
   new Date(`${mes}-15T12:00:00`).toLocaleDateString('es', { month: 'long' });
 
@@ -42,15 +60,20 @@ export function TarjetaObjetivo() {
   const confirmar = useConfirmar();
   const mes = claveMes(Date.now());
 
-  const [datos, setDatos] = useState<PlanDelMes | null>(null);
+  const [datos, setDatosLocal] = useState<PlanDelMes | null>(guardado?.mes === mes ? guardado : null);
+  const setDatos = (d: PlanDelMes) => { guardado = d; setDatosLocal(d); };
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [eligiendo, setEligiendo] = useState(false);
   const [tipo, setTipo] = useState('ahorrar');
   const [detalle, setDetalle] = useState('');
   const [meta, setMeta] = useState('');
 
+  // Si ya estaba precargado no se vuelve a pedir al entrar; igual se refresca
+  // por detrás, por si el otro teléfono cambió algo.
   useEffect(() => {
-    api.plan(mes).then(setDatos).catch(() => setDatos(null));
+    void precargarPlan().then((d) => { if (d) setDatosLocal(d); });
+    api.plan(mes).then(setDatos).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mes]);
 
   // Lo que todavía no está al día: pagos habituales pendientes o sin confirmar
@@ -110,7 +133,23 @@ export function TarjetaObjetivo() {
     }
   }
 
-  if (!datos) return null;
+  // Mientras tanto, un esqueleto del mismo tamaño: así nada salta al llegar.
+  if (!datos) {
+    return (
+      <Tarjeta>
+        <div className="h-5 w-44 rounded superficie-2 animate-pulse mb-4" />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex gap-3 mb-4 last:mb-0">
+            <div className="w-6 h-6 rounded-full superficie-2 animate-pulse shrink-0" />
+            <div className="flex-1 space-y-2">
+              <div className="h-4 w-32 rounded superficie-2 animate-pulse" />
+              <div className="h-3.5 w-full rounded superficie-2 animate-pulse" />
+            </div>
+          </div>
+        ))}
+      </Tarjeta>
+    );
+  }
   const { conciliacion, objetivo, plan, misiones } = datos;
   const jarra = (id: string | null) => jars.find((j) => j.id === id);
   const quien = (id: string) => members.find((m) => m.id === id)?.displayName ?? '';
