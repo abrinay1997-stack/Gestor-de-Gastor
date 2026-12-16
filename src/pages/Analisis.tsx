@@ -24,6 +24,7 @@ import { Ficha, Tarjeta, Vacio } from '../components/ui/base.tsx';
 import { SelectorPeriodo } from '../components/ui/periodo.tsx';
 import { GraficoPatrimonio, TarjetaPatrimonio } from '../components/patrimonio/CambioPatrimonio.tsx';
 import { TarjetaConsejero } from '../components/consejero/TarjetaConsejero.tsx';
+import { TarjetaObjetivo } from '../components/plan/TarjetaObjetivo.tsx';
 import {
   BotonCierre, TarjetaBalance, TarjetaIndicadores, TarjetaResultados,
 } from '../components/estadisticas/Contable.tsx';
@@ -436,6 +437,8 @@ export function Analisis({ alVerMovimiento, alVerConsejero }: {
       {/* El consejero va al final: primero los números, después lo que dice
           de ellos. En el Inicio no: ese es el tablero de cada uno. */}
       <TarjetaConsejero alVerMovimiento={alVerMovimiento} alPreguntar={alVerConsejero} />
+      {/* Junto al consejero: el objetivo del mes es lo que él ayuda a cumplir. */}
+      <TarjetaObjetivo />
     </div>
   );
 }

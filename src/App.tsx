@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { terminarEntrada } from './lib/entrada.ts';
+import { precargarPlan } from './components/plan/TarjetaObjetivo.tsx';
+import { precargarConsejo } from './components/consejero/TarjetaConsejero.tsx';
 import { useStore } from './store/store.tsx';
 import { AppLayout, type Solapa } from './components/layout/AppLayout.tsx';
 import { CargaRapida } from './components/transactions/CargaRapida.tsx';
@@ -23,7 +25,7 @@ const Analisis = lazy(() =>
 );
 
 export default function App() {
-  const { cargando, autenticado, aviso, cola } = useStore();
+  const { cargando, autenticado, aviso, cola, me } = useStore();
 
   const [solapa, setSolapa] = useState<Solapa>('inicio');
   // Si el telefono cerro la app con un movimiento a medio cargar, al volver la
@@ -38,6 +40,12 @@ export default function App() {
 
   // La pantalla de entrada se va cuando ya hay algo que mostrar.
   useEffect(() => { if (!cargando) terminarEntrada(); }, [cargando]);
+  // El objetivo del mes se pide de entrada, para que su tarjeta salga completa.
+  useEffect(() => {
+    if (cargando || !autenticado) return;
+    void precargarPlan();
+    precargarConsejo(me?.id ?? '');
+  }, [cargando, autenticado, me?.id]);
 
   if (cargando) {
     return (
