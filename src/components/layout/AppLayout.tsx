@@ -274,7 +274,7 @@ export function AppLayout({ solapa, alCambiar, alAgregar, children }: {
           Cada icono con su nombre debajo, centrados. Al bajar se encoge y los
           nombres se van; al subir vuelven. Se marca solo el icono elegido. */}
       <nav
-        className="md:hidden fixed inset-x-0 flex justify-center px-3 max-[380px]:px-1.5 pointer-events-none z-30"
+        className="barra-inferior md:hidden fixed inset-x-0 flex justify-center px-3 max-[380px]:px-1.5 pointer-events-none z-30"
         style={{ bottom: 'var(--piso)' }}
       >
         <div ref={barraRef} className={cn(
