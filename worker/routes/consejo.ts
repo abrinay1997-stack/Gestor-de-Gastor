@@ -815,25 +815,34 @@ interface Proveedor {
   extras: (esfuerzo: 'low' | 'medium') => Record<string, unknown>;
 }
 
-function clienteDe(env: Env): Proveedor | null {
+/**
+ * Las IA disponibles, en orden: primero Meta si está su clave, después Claude.
+ * Si la primera falla antes de escribir nada, se sigue con la siguiente: así
+ * el consejero no se cae si Meta rechaza algo o no está disponible.
+ */
+function proveedoresDe(env: Env): Proveedor[] {
+  const lista: Proveedor[] = [];
   if (env.MODEL_API_KEY) {
-    return {
+    lista.push({
       cliente: new Anthropic({ authToken: env.MODEL_API_KEY, apiKey: null, baseURL: 'https://api.meta.ai' }),
       modelo: env.AI_MODEL || MODELO_META,
       esMeta: true,
       extras: () => ({}),
-    };
+    });
   }
-  if (!env.ANTHROPIC_API_KEY) return null;
-  return {
-    cliente: new Anthropic({
-      apiKey: env.ANTHROPIC_API_KEY,
-      ...(env.ANTHROPIC_BASE_URL ? { baseURL: env.ANTHROPIC_BASE_URL } : {}),
-    }),
-    modelo: env.AI_MODEL || MODELO_CLAUDE,
-    esMeta: false,
-    extras: (esfuerzo) => ({ thinking: { type: 'adaptive' }, output_config: { effort: esfuerzo } }),
-  };
+  if (env.ANTHROPIC_API_KEY) {
+    lista.push({
+      cliente: new Anthropic({
+        apiKey: env.ANTHROPIC_API_KEY,
+        ...(env.ANTHROPIC_BASE_URL ? { baseURL: env.ANTHROPIC_BASE_URL } : {}),
+      }),
+      // AI_MODEL es para Meta cuando Meta está; si no, puede elegir el de Claude.
+      modelo: (!env.MODEL_API_KEY && env.AI_MODEL) || MODELO_CLAUDE,
+      esMeta: false,
+      extras: (esfuerzo) => ({ thinking: { type: 'adaptive' }, output_config: { effort: esfuerzo } }),
+    });
+  }
+  return lista;
 }
 
 /** El system: instrucciones fijas y, al final y en cache, los números de hoy. */
@@ -868,7 +877,8 @@ function motivoDe(e: unknown): string {
 export async function preguntar(
   req: Request, env: Env, sesion: Sesion,
 ): Promise<Response> {
-  const proveedor = clienteDe(env);
+  const proveedores = proveedoresDe(env);
+  let proveedor = proveedores[0];
   if (!proveedor) {
     return error(
       'El consejero no está configurado. Falta cargar la clave de la IA '
@@ -979,7 +989,19 @@ export async function preguntar(
           void escribir(fragmento);
         });
 
-        const respuesta = await corriente.finalMessage();
+        let respuesta: Anthropic.Message;
+        try {
+          respuesta = await corriente.finalMessage();
+        } catch (e) {
+          // Si esta IA falló sin escribir nada, se repite la vuelta con la
+          // siguiente. Con texto ya en pantalla no se puede: quedaría mezclado.
+          const siguiente = proveedores[proveedores.indexOf(proveedor) + 1];
+          if (!siguiente || escribioEnEsta) throw e;
+          console.error('Falló', proveedor.modelo, '; sigo con', siguiente.modelo, e);
+          proveedor = siguiente;
+          vuelta -= 1;
+          continue;
+        }
         if (escribioEnEsta) pendienteSalto = true;
 
         // Una negativa termina con 200 y sin texto: sin esto la pantalla se
@@ -1093,34 +1115,37 @@ async function guardadoOGenerado(
   ).bind(c.householdId, clave).first<{ texto: string; created_at: number }>();
   if (fila && (vence === null || Date.now() - fila.created_at < vence)) return fila.texto;
 
-  const proveedor = clienteDe(c.env);
-  if (!proveedor) return fila?.texto ?? null;
+  const proveedores = proveedoresDe(c.env);
+  if (proveedores.length === 0) return fila?.texto ?? null;
   const resumen = await resumenDelHogar(c.env, c.householdId, c.memberId, c.offsetMin);
   if (!resumen) return null;
   // Lo lee la pareja, no quien abrio primero la app esa semana.
   delete resumen.quienPregunta;
 
-  try {
-    const r = await proveedor.cliente.messages.create({
-      model: proveedor.modelo,
-      max_tokens: 4000,
-      ...proveedor.extras('low'),
-      system: sistemaPara(resumen, proveedor.esMeta),
-      messages: [{ role: 'user', content: pedido }],
-    });
-    if (r.stop_reason === 'refusal') return fila?.texto ?? null;
-    const texto = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text')
-      .map((b) => b.text).join('').trim();
-    if (!texto) return fila?.texto ?? null;
-    await c.env.DB.prepare(
-      `INSERT INTO consejo_generado (household_id, clave, texto, created_at) VALUES (?1,?2,?3,?4)
-       ON CONFLICT(household_id, clave) DO UPDATE SET texto = excluded.texto, created_at = excluded.created_at`,
-    ).bind(c.householdId, clave, texto, Date.now()).run();
-    return texto;
-  } catch (e) {
-    console.error('No se pudo generar', clave, e);
-    return fila?.texto ?? null;
+  // Una IA tras otra: si Meta falla, lo escribe Claude.
+  for (const proveedor of proveedores) {
+    try {
+      const r = await proveedor.cliente.messages.create({
+        model: proveedor.modelo,
+        max_tokens: 4000,
+        ...proveedor.extras('low'),
+        system: sistemaPara(resumen, proveedor.esMeta),
+        messages: [{ role: 'user', content: pedido }],
+      });
+      if (r.stop_reason === 'refusal') return fila?.texto ?? null;
+      const texto = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text')
+        .map((b) => b.text).join('').trim();
+      if (!texto) continue;
+      await c.env.DB.prepare(
+        `INSERT INTO consejo_generado (household_id, clave, texto, created_at) VALUES (?1,?2,?3,?4)
+         ON CONFLICT(household_id, clave) DO UPDATE SET texto = excluded.texto, created_at = excluded.created_at`,
+      ).bind(c.householdId, clave, texto, Date.now()).run();
+      return texto;
+    } catch (e) {
+      console.error('No se pudo generar', clave, 'con', proveedor.modelo, e);
+    }
   }
+  return fila?.texto ?? null;
 }
 
 const contextoDe = (req: Request, env: Env, sesion: Sesion): Contexto => ({
