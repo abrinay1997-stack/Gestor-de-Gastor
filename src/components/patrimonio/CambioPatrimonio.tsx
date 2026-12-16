@@ -84,7 +84,7 @@ export function TarjetaCadaUno({ periodo }: { periodo: Periodo }) {
   if (filas.length === 0) return null;
 
   return (
-    <Tarjeta>
+    <Tarjeta borde={6}>
       <div className="flex items-baseline justify-between gap-2 mb-3.5">
         <h2 className="t-seccion font-semibold txt">Cada uno</h2>
         <span className="t-nota txt-3">{CONTRA[periodo.tipo]}</span>

@@ -499,7 +499,7 @@ export interface Recurring {
 // Personas y hogar
 // ---------------------------------------------------------------------------
 
-export const TEMAS = ['auto', 'claro', 'oscuro', 'navidad'] as const;
+export const TEMAS = ['auto', 'claro', 'oscuro', 'navidad', 'aniversario'] as const;
 export type Tema = (typeof TEMAS)[number];
 
 export const TEMA_LABEL: Record<Tema, string> = {
@@ -507,6 +507,7 @@ export const TEMA_LABEL: Record<Tema, string> = {
   claro: 'Claro',
   oscuro: 'Oscuro',
   navidad: 'Navideño',
+  aniversario: 'Aniversario',
 };
 
 export interface Member {

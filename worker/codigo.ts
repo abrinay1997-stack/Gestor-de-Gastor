@@ -17,8 +17,10 @@ import type { Env } from './env.ts';
  * haria fallar el alta entera, y perder un movimiento por un codigo repetido
  * vale infinitamente menos que una consulta.
  *
- * Los candidatos se miran todos juntos: un lote de 100 movimientos cargados
- * sin conexion no puede costar 100 viajes a la base.
+ * Los candidatos se miran todos juntos y en UNA sola variable: van como un
+ * arreglo JSON y SQLite lo abre con json_each. Antes iba un `?` por candidato,
+ * y D1 no acepta más de 100 variables por consulta: con 108 movimientos sin
+ * código la consulta fallaba entera y el relleno no avanzaba nunca.
  */
 export async function nuevosCodigos(env: Env, cuantos: number): Promise<string[]> {
   if (cuantos <= 0) return [];
@@ -31,10 +33,9 @@ export async function nuevosCodigos(env: Env, cuantos: number): Promise<string[]
     while (candidatos.size < faltan) candidatos.add(generarCodigo());
 
     const lista = [...candidatos];
-    const marcas = lista.map((_, i) => `?${i + 1}`).join(',');
     const { results } = await env.DB
-      .prepare(`SELECT code FROM tx WHERE code IN (${marcas})`)
-      .bind(...lista)
+      .prepare('SELECT code FROM tx WHERE code IN (SELECT value FROM json_each(?1))')
+      .bind(JSON.stringify(lista))
       .all<{ code: string }>();
 
     const tomados = new Set(results.map((r) => r.code));
@@ -76,8 +77,43 @@ export async function rellenarCodigos(env: Env, householdId?: string): Promise<n
   if (results.length === 0) return 0;
 
   const codigos = await nuevosCodigos(env, results.length);
-  await env.DB.batch(results.map((r, i) => env.DB
-    .prepare("UPDATE tx SET code = ?1 WHERE id = ?2 AND (code IS NULL OR code = '')")
-    .bind(codigos[i], r.id)));
-  return results.length;
+  // Por tandas, para que un lote grande no choque con los límites de D1.
+  let rellenados = 0;
+  for (let i = 0; i < results.length; i += TANDA) {
+    const tanda = results.slice(i, i + TANDA);
+    const res = await env.DB.batch(tanda.map((r, j) => env.DB
+      .prepare("UPDATE tx SET code = ?1 WHERE id = ?2 AND (code IS NULL OR code = '')")
+      .bind(codigos[i + j], r.id)));
+    rellenados += res.reduce((s, r) => s + (r.meta?.changes ?? 0), 0);
+  }
+  return rellenados;
+}
+
+const TANDA = 50;
+
+/** Cuántos movimientos siguen sin código. Debería ser siempre cero. */
+export async function contarSinCodigo(env: Env, householdId?: string): Promise<number> {
+  const fila = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM tx WHERE (code IS NULL OR code = '') ${householdId ? 'AND household_id = ?1' : ''}`,
+  ).bind(...(householdId ? [householdId] : [])).first<{ n: number }>();
+  return fila?.n ?? 0;
+}
+
+/**
+ * Relleno con su informe: dice cuántos completó y cuántos siguen faltando, y
+ * si algo falla deja el error entero en el registro en vez de tragárselo.
+ */
+export async function rellenarCodigosConInforme(env: Env, householdId?: string): Promise<void> {
+  try {
+    const rellenados = await rellenarCodigos(env, householdId);
+    if (rellenados > 0) console.log(`Códigos: se rellenaron ${rellenados} movimiento(s)`);
+  } catch (e) {
+    console.error('Falló el relleno de códigos:', e instanceof Error ? `${e.message}\n${e.stack}` : e);
+  }
+  try {
+    const faltan = await contarSinCodigo(env, householdId);
+    if (faltan > 0) console.error(`Códigos: siguen ${faltan} movimiento(s) sin código`);
+  } catch (e) {
+    console.error('No se pudo contar los movimientos sin código:', e);
+  }
 }

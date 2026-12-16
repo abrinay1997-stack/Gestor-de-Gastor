@@ -140,7 +140,7 @@ export function Jarras({ alVerMovimiento }: { alVerMovimiento: (tx: Transaction)
   return (
     <div className="space-y-3">
       {visibles.length === 0 ? (
-        <Tarjeta>
+        <Tarjeta borde={1}>
           <Vacio
             icono="piggy-bank"
             titulo={entidadActiva === null ? 'Sin jarras' : 'Todavía no reparte'}
@@ -782,7 +782,7 @@ const FRASCOS_CASA: Omit<Borrador, 'id'>[] = [
   { name: 'Ahorro largo plazo', percentageBp: 1000, color: '#10b981', icon: 'piggy-bank', acumula: true, paraGastar: false, fillKind: 'porcentaje', fillMinor: null },
   { name: 'Educación', percentageBp: 1000, color: '#8b5cf6', icon: 'graduation-cap', acumula: false, paraGastar: true, fillKind: 'porcentaje', fillMinor: null },
   { name: 'Diversión', percentageBp: 1000, color: '#ec4899', icon: 'party-popper', acumula: false, paraGastar: true, fillKind: 'porcentaje', fillMinor: null },
-  { name: 'Libertad financiera', percentageBp: 1000, color: '#f59e0b', icon: 'trending-up', acumula: true, paraGastar: true, fillKind: 'porcentaje', fillMinor: null },
+  { name: 'Libertad financiera', percentageBp: 1000, color: '#f59e0b', icon: 'trending-up', acumula: true, paraGastar: false, fillKind: 'porcentaje', fillMinor: null },
   { name: 'Donaciones', percentageBp: 500, color: '#f43f5e', icon: 'heart-handshake', acumula: false, paraGastar: true, fillKind: 'porcentaje', fillMinor: null },
 ];
 

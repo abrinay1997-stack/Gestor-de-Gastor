@@ -369,7 +369,7 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
           alPreguntar={(p) => { if (p) void enviar(p); }}
           conEnlace={false}
         />
-        <Tarjeta className="space-y-2.5">
+        <Tarjeta borde={4} className="space-y-2.5">
           <p className="t-fila txt-2 leading-relaxed mb-3">
             Preguntale lo que le preguntarías a alguien que tiene tus cuentas
             delante.

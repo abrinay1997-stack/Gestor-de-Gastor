@@ -82,7 +82,7 @@ export function TarjetaConsejero({ alVerMovimiento, alPreguntar, conEnlace = tru
   const visibles = todos ? avisos : avisos.slice(0, 3);
 
   return (
-    <Tarjeta>
+    <Tarjeta borde={3}>
       <div className="flex items-center justify-between gap-3 mb-2">
         <h2 className="t-seccion font-semibold txt">Tu consejero</h2>
         <div className="flex items-center gap-1 -my-2">

@@ -7,7 +7,7 @@ import {
   aBudget, aCategory, aMember, cuentaPorId, listarCategorias, listarCuentas,
   listarJarras, listarPresupuestos, snapshot,
 } from '../db.ts';
-import { rellenarCodigos } from '../codigo.ts';
+import { rellenarCodigosConInforme } from '../codigo.ts';
 import type { Env } from '../env.ts';
 import {
   ahora, booleano, color, cuerpo, difundir, entero, error, idOpcional,
@@ -25,7 +25,7 @@ const FORMAS_DE_LLENAR = ['porcentaje', 'fijo', 'resto'] as const;
 
 export async function traerTodo(_req: Request, env: Env, sesion: Sesion): Promise<Response> {
   // Antes de leer, para que los movimientos viejos lleguen ya con su código.
-  await rellenarCodigos(env, sesion.householdId).catch((e) => console.error('rellenarCodigos', e));
+  await rellenarCodigosConInforme(env, sesion.householdId);
   const snap = await snapshot(env, sesion.householdId, sesion.memberId);
   if (!snap) return error('No se encontro el hogar', 404);
   return json(snap);

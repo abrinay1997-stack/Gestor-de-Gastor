@@ -201,6 +201,7 @@ function movVista(t: Transaction, k: Catalogo) {
   const padre = cat?.parentId ? k.categorias.get(cat.parentId) : undefined;
   return {
     codigo: t.code,
+    id: t.id,
     fecha: fechaTexto(t.date),
     tipo: TIPO_TEXTO[t.type],
     monto: montoTexto(t.amountMinor),

@@ -142,7 +142,7 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
     ),
 
     'quien-gasto': members.length > 1 && (resumen.gastoMinor > 0 || resumen.ingresoMinor > 0) ? (
-      <Tarjeta>
+      <Tarjeta borde={3}>
         {/* Las dos caras de la misma pregunta en una sola tarjeta: quién sacó
             plata y quién la trajo. Cada lista se ordena de mayor a menor. */}
         {resumen.gastoMinor > 0 && (
@@ -173,7 +173,7 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
     ) : null,
 
     'presupuestos': presupuestos.length > 0 ? (
-      <Tarjeta>
+      <Tarjeta borde={5}>
         <h2 className="t-seccion font-semibold txt mb-3.5">Presupuestos</h2>
         <div className="space-y-3.5">
           {presupuestos.map(({ budget, gastadoMinor, ratio }) => {
@@ -226,7 +226,7 @@ export function Inicio({ alVerMovimiento, alEditarMovimiento, alAgregar }: {
     ),
 
     'ultimos': (
-      <Tarjeta>
+      <Tarjeta borde={2}>
         <h2 className="t-seccion font-semibold txt mb-3.5">Últimos movimientos</h2>
         {ultimos.length === 0 ? (
           transactions.length === 0 ? (

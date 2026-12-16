@@ -1,0 +1,225 @@
+/* ==========================================================================
+   Tema navideño
+   --------------------------------------------------------------------------
+   Del 24 al 31 de diciembre (ver src/temas/registro.ts). Por debajo es el
+   tema claro: blanco rosado, rojo de bastón y verde. Las tarjetas llevan un
+   borde con textura (data-borde, fijo en cada tarjeta) y las principales un
+   emoji ladeado en la esquina (data-emoji). Caen copos detrás de todo.
+   ========================================================================== */
+:root[data-temporada='navidad'] {
+  --rojo-navidad: #c8102e;
+  --verde-navidad: #0b6b3a;
+  --dorado-navidad: #d4a72c;
+  --verde-cinta: #0f7a41;
+  --fondo: #f2dfe1;
+  --superficie: #fffafa;
+  --superficie-2: #f8e9ea;
+  --borde: #e9cdd0;
+  --texto: #2a1416;
+  --texto-2: #5c3a3e;
+  --texto-3: #7b585c;
+  --tinte-tinta: #2a1416;
+  --copo: rgb(255 255 255 / 0.95);
+  --copo-2: rgb(255 255 255 / 0.75);
+}
+
+/* Bordes con textura: el fondo de la tarjeta va en padding-box y la textura
+   en border-box, así el borde de 5px queda hacia adentro de la pastilla. */
+:root[data-temporada='navidad'] .tarjeta {
+  position: relative;
+  border: 5px solid transparent;
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.8) inset,
+    0 10px 24px -14px rgb(120 10 30 / 0.5);
+  isolation: isolate;
+  background:
+    linear-gradient(var(--superficie), var(--superficie)) padding-box,
+    var(--textura) border-box;
+}
+/* Las que van sin contorno: el filo de siempre. */
+:root[data-temporada='navidad'] .tarjeta:not([data-borde]) {
+  border-width: 1px;
+  --textura: linear-gradient(var(--borde), var(--borde));
+}
+/* 0 · Bastón de caramelo: rojo y blanco en diagonal. */
+:root[data-temporada='navidad'] .tarjeta[data-borde='0'] {
+  --textura: repeating-linear-gradient(-45deg, var(--rojo-navidad) 0 7px, #ffffff 7px 14px);
+}
+/* 1 · Guirnalda de luces: foquitos rojos y dorados sobre un cable verde. */
+:root[data-temporada='navidad'] .tarjeta[data-borde='1'] {
+  --textura:
+    radial-gradient(circle, #ffd54a 0 2px, transparent 2.6px) 0 0 / 14px 14px,
+    radial-gradient(circle, #ff4d5e 0 2px, transparent 2.6px) 7px 7px / 14px 14px,
+    var(--verde-navidad);
+}
+/* 2 · Envoltorio de regalo: rojo con cinta verde y dorada, y un lazo en la
+   esquina. El 6 es su hermano a rayas. */
+:root[data-temporada='navidad'] .tarjeta[data-borde='2'] {
+  --textura:
+    repeating-linear-gradient(90deg, transparent 0 20px, #f5c542 20px 21px, var(--verde-cinta) 21px 27px, #f5c542 27px 28px) top / 100% 5px no-repeat border-box,
+    repeating-linear-gradient(90deg, transparent 0 20px, #f5c542 20px 21px, var(--verde-cinta) 21px 27px, #f5c542 27px 28px) bottom / 100% 5px no-repeat border-box,
+    repeating-linear-gradient(0deg, transparent 0 20px, #f5c542 20px 21px, var(--verde-cinta) 21px 27px, #f5c542 27px 28px) left / 5px 100% no-repeat border-box,
+    repeating-linear-gradient(0deg, transparent 0 20px, #f5c542 20px 21px, var(--verde-cinta) 21px 27px, #f5c542 27px 28px) right / 5px 100% no-repeat border-box,
+    var(--rojo-navidad);
+}
+/* 6 · Otro envoltorio: papel a rayas rojo y verde, cruzadas al borde. */
+:root[data-temporada='navidad'] .tarjeta[data-borde='6'] {
+  --textura:
+    repeating-linear-gradient(90deg, var(--rojo-navidad) 0 8px, #fff 8px 10px, var(--verde-cinta) 10px 18px, #fff 18px 20px) top / 100% 5px no-repeat border-box,
+    repeating-linear-gradient(90deg, var(--rojo-navidad) 0 8px, #fff 8px 10px, var(--verde-cinta) 10px 18px, #fff 18px 20px) bottom / 100% 5px no-repeat border-box,
+    repeating-linear-gradient(0deg, var(--rojo-navidad) 0 8px, #fff 8px 10px, var(--verde-cinta) 10px 18px, #fff 18px 20px) left / 5px 100% no-repeat border-box,
+    repeating-linear-gradient(0deg, var(--rojo-navidad) 0 8px, #fff 8px 10px, var(--verde-cinta) 10px 18px, #fff 18px 20px) right / 5px 100% no-repeat border-box,
+    var(--rojo-navidad);
+}
+/* El lazo, en la esquina de arriba a la izquierda (a la derecha si ahí ya
+   va el emoji de la tarjeta principal). */
+:root[data-temporada='navidad'] .tarjeta:is([data-borde='2'], [data-borde='6'])::before {
+  content: '🎀';
+  position: absolute;
+  top: -12px;
+  left: -9px;
+  font-size: 26px;
+  line-height: 1;
+  transform: rotate(-24deg);
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.25));
+  pointer-events: none;
+  z-index: 2;
+}
+:root[data-temporada='navidad'] .tarjeta:is([data-borde='2'], [data-borde='6']):is([data-emoji='1'], [data-emoji='3'], [data-emoji='5'], [data-emoji='7'], [data-emoji='9'])::before {
+  left: auto;
+  right: -9px;
+  transform: rotate(24deg);
+}
+/* 3 · Bastón verde: verde y blanco en diagonal. */
+:root[data-temporada='navidad'] .tarjeta[data-borde='3'] {
+  --textura: repeating-linear-gradient(45deg, var(--verde-navidad) 0 7px, #ffffff 7px 14px);
+}
+/* 4 · Cinta de regalo dorada, con brillo. */
+:root[data-temporada='navidad'] .tarjeta[data-borde='4'] {
+  --textura: linear-gradient(135deg, #f7d774, var(--dorado-navidad) 30%, #fbe7a1 50%, #b8862a 70%, #f7d774);
+}
+/* 5 · Guirnalda de pino con luces. Los pelitos son un dibujo SVG liviano
+   (agujas sueltas que salen hacia afuera y hacia adentro), puesto como
+   border-image para que se estire a cualquier tamaño sin deformar las
+   esquinas; encima, foquitos que titilan. Los dos <span> los pone la Tarjeta
+   solo mientras el tema está puesto (ver base.tsx). */
+:root[data-temporada='navidad'] .tarjeta[data-borde='5'] {
+  --textura: linear-gradient(#0e5a32, #0e5a32);
+}
+:root[data-temporada='navidad'] .guirnalda,
+:root[data-temporada='navidad'] .luces {
+  display: block;
+  position: absolute;
+  margin: 0 !important;
+  pointer-events: none;
+}
+:root[data-temporada='navidad'] .guirnalda {
+  inset: -9px;
+  z-index: -1;
+  border: 34px solid transparent;
+  border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='102' height='102'%3E%3Crect x='9' y='10.2' width='84' height='84' rx='24' fill='none' stroke='rgba(20,40,25,.35)' stroke-width='13'/%3E%3Crect x='9' y='9' width='84' height='84' rx='24' fill='none' stroke='%230e5a32' stroke-width='11'/%3E%3Cpath d='M50.1 8.9L51.8 4.4M30.9 100.5L31.7 101.6M39.7 9.7L42.2 6.7M15.3 63.6L21.3 62.4M14.9 85.2L12.7 80.2M75.3 14.2L79.9 13.9M0.6 39.8L0.4 39.9M89.0 60.3L86.0 62.9M19.1 12.8L19.4 7.7M13.8 71.4L13.4 66.8M12.6 20.2L15.7 16.2M72.2 15.7L74.6 19.3M79.2 3.6L81.6 0.7M93.9 59.3L90.0 61.2M61.1 88.6L59.0 91.9M69.0 87.5L65.7 84.8M10.3 82.3L7.1 79.1M70.6 16.4L71.9 20.1M67.6 84.6L64.4 81.1M101.2 55.4L101.6 57.6M2.3 43.9L0.4 41.4M44.2 99.7L42.8 101.6M31.2 95.1L26.9 92.5M93.3 45.0L93.7 49.9M42.7 90.6L38.5 91.4M29.7 99.8L28.6 101.6M44.6 91.1L40.6 94.6M87.5 74.0L83.6 74.3M77.5 20.0L75.6 26.0M96.7 36.6L98.7 40.4M16.2 59.5L20.0 61.4M16.2 91.7L16.0 86.2M3.2 48.6L0.4 51.9M80.7 85.2L74.3 84.5M40.7 95.0L37.2 98.1M37.4 8.1L43.2 10.4M83.1 22.4L78.2 21.3M69.2 13.3L74.4 16.8M50.6 97.4L48.4 101.6M9.7 60.2L6.1 56.9M65.6 85.4L64.2 79.2M43.7 95.8L40.6 97.4M71.4 13.8L74.4 15.6M80.6 94.6L77.1 96.8M48.3 89.7L44.3 93.4M16.8 29.1L20.4 34.4M6.8 46.9L4.8 43.6M14.7 70.8L19.5 72.8M10.6 73.7L6.0 70.7M14.6 84.4L12.9 79.8M27.5 91.6L22.3 92.9M3.6 48.7L0.4 50.6M8.3 29.8L6.3 26.1M17.9 94.7L15.5 100.6M94.5 47.5L92.5 53.0M4.1 79.1L2.3 83.1M85.2 24.9L84.0 30.3M83.6 96.7L81.6 101.6M1.4 58.3L0.4 57.8M63.9 87.0L67.5 84.1M14.3 8.3L12.2 4.1M20.2 85.1L16.6 80.5M17.2 28.2L23.7 27.7M72.6 14.8L70.4 18.2M52.4 5.0L57.9 3.7M34.4 8.7L39.4 8.0M80.6 20.3L77.2 21.2M18.6 78.5L22.2 77.8M59.9 85.7L60.0 82.1M78.9 91.5L77.9 95.3M91.4 45.9L93.6 49.5M77.6 96.5L71.6 95.0M84.6 77.1L82.4 74.0M44.6 100.8L43.7 101.6M58.4 14.5L60.1 19.7M50.7 90.6L46.3 90.6M97.7 80.6L100.6 85.9M84.5 62.2L80.7 60.1M7.2 38.3L3.3 36.7M13.9 56.8L19.0 54.1M23.3 8.5L27.4 7.4M91.5 64.8L94.6 67.9M88.6 93.5L93.9 96.7M15.6 45.1L19.5 44.0M77.1 89.1L76.0 92.6M80.2 12.9L79.6 16.6M0.9 35.0L0.4 33.7M85.7 74.1L82.9 69.8M72.3 93.7L68.8 97.6M65.1 94.5L62.9 98.7M89.4 91.2L91.4 96.6M7.6 43.0L4.6 41.1M88.6 67.6L91.5 71.1M18.2 17.7L23.2 19.4M30.5 16.7L29.4 21.1M93.4 41.3L89.8 42.9M96.3 25.5L99.8 26.3M14.4 35.6L17.2 39.0M21.1 79.9L22.7 75.4M13.4 73.6L9.6 71.5M92.5 86.0L88.8 88.7M67.8 13.7L70.5 8.4M99.1 34.5L101.6 34.6M95.4 19.3L99.4 20.4M89.5 86.6L91.3 92.3M7.3 35.4L7.7 31.7M99.7 39.2L101.6 36.3M39.9 100.9L36.0 101.6M12.4 57.9L7.8 55.6M53.8 97.9L49.1 96.7M98.8 57.1L101.6 56.9M18.3 76.7L24.5 74.7M4.0 43.6L0.4 42.2M30.4 14.5L33.8 18.2M82.2 8.3L86.4 6.7M100.5 50.5L101.6 49.0M95.2 44.3L98.6 49.0M12.9 47.1L10.0 44.0M13.3 94.3L11.1 99.4M12.0 42.9L6.8 41.4M85.5 40.4L79.6 39.8M8.4 51.7L2.9 49.7M1.4 69.9L0.4 67.9M87.3 64.1L84.5 60.6M7.4 19.4L5.5 16.0M50.3 93.1L47.2 96.1M11.5 73.7L14.9 68.7M36.8 13.9L41.3 14.9M29.0 87.6L32.7 84.8M13.2 80.6L7.5 81.0M3.5 57.8L0.4 56.3M16.5 77.8L18.8 73.3M55.9 16.6L57.6 20.9M17.1 70.0L21.4 72.3M37.6 101.1L40.5 101.6M89.6 33.8L91.3 37.9M22.6 92.5L19.9 88.9M16.5 73.5L21.6 70.4M43.4 95.7L40.7 98.6M95.4 67.0L95.9 73.1M18.5 94.9L20.1 99.5M80.5 17.4L83.9 19.1M92.5 65.8L87.8 67.9M73.2 87.1L73.4 82.0M91.4 54.2L93.6 59.2M18.3 16.0L16.5 10.1M85.1 37.7L80.4 38.5M81.7 23.7L77.5 24.6M96.8 52.3L101.6 54.4M10.6 78.8L11.7 75.2M71.0 9.7L75.0 11.4M60.7 1.1L58.6 0.4M85.9 10.0L90.0 11.9M90.9 67.1L92.6 71.4M12.6 73.1L16.3 69.4M1.8 43.0L0.4 39.5M75.5 86.7L72.1 84.5M86.3 75.8L83.6 70.6M82.6 81.9L81.8 77.4M4.7 32.7L6.4 26.5M49.5 15.4L47.5 20.4M21.4 79.4L26.3 78.3' stroke='%230a4426' stroke-width='1.3' stroke-linecap='round' fill='none'/%3E%3Cpath d='M87.1 54.8L83.4 58.3M59.7 10.3L62.3 13.2M12.6 37.0L9.5 34.7M51.5 16.5L50.0 21.0M101.2 44.2L101.6 43.3M5.9 23.5L11.6 22.0M85.3 74.6L82.0 76.2M79.1 14.3L81.8 12.1M60.7 101.1L59.2 101.6M84.0 8.6L88.7 12.1M88.0 94.1L87.2 98.6M7.2 20.1L11.7 18.0M11.8 57.5L16.4 52.9M98.6 80.1L101.6 79.2M13.9 46.5L11.3 43.1M92.3 63.6L91.0 69.7M91.6 76.5L85.6 76.4M87.1 85.2L85.8 89.1M18.1 74.3L21.3 72.8M27.1 16.8L32.5 19.0M71.1 10.4L73.4 15.9M86.3 21.4L91.4 24.0M64.3 3.6L64.3 0.4M2.7 42.1L0.4 43.7M55.1 88.7L53.6 84.5M33.3 11.0L38.3 10.7M6.3 68.8L9.6 63.6M52.5 5.0L55.4 2.7M14.6 73.8L18.7 76.6M72.8 3.8L76.9 0.4M80.7 86.0L80.6 90.5M63.0 3.3L66.0 0.4M10.4 74.0L12.7 69.1M47.4 1.7L47.2 0.4M97.8 21.9L101.3 20.1M59.7 11.7L61.8 8.0M70.1 9.0L75.8 11.2M3.0 46.7L0.4 48.4M99.4 26.4L101.6 24.3M84.9 49.9L80.3 48.5M16.5 95.5L17.8 99.9M20.2 82.9L24.9 81.0M25.5 13.6L29.2 15.5M12.5 65.9L17.1 64.0M90.4 25.7L89.7 32.0M42.4 6.2L46.8 4.8M81.1 80.0L75.6 77.0M1.9 67.3L0.4 64.8M7.2 62.3L5.2 58.3M85.7 22.4L87.4 27.6M36.4 11.9L40.0 13.8M93.4 17.3L94.2 13.6M87.2 78.1L87.4 84.4M92.7 86.4L93.9 91.2M33.0 90.8L29.0 90.8M14.4 45.7L19.4 44.7M39.7 93.9L35.5 92.4M98.4 40.4L101.6 40.4M93.1 36.8L94.7 40.0M46.2 90.6L42.5 87.6M99.9 32.4L101.6 32.6M62.1 89.0L56.2 86.7M12.0 70.0L15.6 67.4M17.0 24.8L23.1 23.3M14.0 66.8L17.5 66.3M11.6 62.2L14.2 57.8M16.0 35.9L18.9 34.0M85.6 15.8L91.2 17.9M6.8 58.1L5.1 53.7M16.5 29.2L19.8 26.8M10.5 24.6L10.8 18.5M93.0 84.9L88.2 87.1M26.8 97.9L26.5 101.6M85.5 64.1L82.0 64.7M91.7 84.3L90.8 88.5M1.7 72.3L0.4 75.7M11.5 44.3L14.9 41.7M88.7 42.2L91.1 46.5M30.9 84.6L35.3 81.4M62.9 15.1L60.8 19.1M92.6 67.2L92.2 73.0M85.2 84.9L80.5 88.5M24.9 7.6L29.0 9.6M98.5 68.0L101.6 68.5M37.3 6.4L39.9 9.2M15.3 73.6L18.8 72.6M95.5 66.4L93.9 70.9M99.0 40.0L101.6 42.1M8.9 29.1L9.5 23.9M83.1 20.9L80.1 25.2M29.2 97.6L25.4 101.3M3.6 63.9L0.4 65.5M31.0 13.8L32.2 9.7M88.9 54.8L93.0 57.6M86.8 30.5L83.8 35.3M77.3 3.9L77.8 0.4M11.8 42.6L8.0 39.4M90.0 22.2L93.6 24.3M101.3 66.7L101.6 69.3M58.8 7.2L63.1 7.1M35.9 96.5L32.2 92.7M37.6 2.0L40.2 0.4M6.4 81.4L2.3 85.2M60.0 93.6L58.0 99.7M70.9 92.9L67.8 95.3M14.7 69.8L18.2 72.9M17.5 5.7L14.2 1.5M93.7 39.9L88.9 42.3M63.0 91.9L61.3 87.9M27.6 85.7L32.2 83.6M55.3 98.8L54.7 101.6M88.6 50.8L92.0 54.6M76.2 18.0L75.0 21.5M92.1 71.1L92.2 76.8M9.0 39.6L8.4 35.6M98.8 54.8L101.6 57.8M17.5 84.8L12.7 82.7M16.9 11.3L20.1 9.3M72.7 91.7L66.3 90.6M67.6 87.7L68.8 82.5M51.3 17.3L53.1 22.6M10.4 13.2L9.7 7.3M38.8 100.8L35.7 101.6M13.4 56.4L9.9 53.4M88.7 62.8L91.8 65.9M3.8 43.6L0.4 45.0M23.7 16.4L27.6 19.5M95.4 73.1L93.9 77.3M88.3 51.1L93.0 54.2M85.0 40.8L80.6 39.5M21.0 93.6L15.1 94.8M44.9 16.8L47.2 20.6M15.7 82.9L15.5 77.0M87.9 42.1L84.0 42.5M18.6 21.6L20.3 27.1M89.5 11.7L92.1 7.3M16.1 26.0L21.1 27.5M13.2 35.9L8.8 33.4M29.8 5.4L32.3 0.4M33.3 99.3L29.1 101.6M14.4 54.1L19.5 52.0M16.9 54.1L21.6 57.1M45.9 14.6L46.2 19.8M30.3 17.0L29.7 21.2M66.4 95.3L61.6 97.3M35.1 2.7L34.6 0.4M92.3 88.3L97.2 92.1M84.9 35.2L79.8 37.5M86.8 75.3L83.9 70.7M93.8 79.7L93.9 83.4M76.3 16.6L78.2 22.3M87.0 67.1L81.3 64.5M29.3 90.0L26.5 86.1M16.9 26.5L22.0 24.4M97.3 38.1L94.0 41.0M72.8 10.5L77.2 7.1M45.7 8.9L50.8 7.6M9.1 90.6L4.7 92.1M95.8 86.5L100.2 88.2M8.8 38.5L10.4 32.2M30.4 97.0L25.0 98.3M78.0 95.3L73.2 96.6M78.1 7.5L83.1 7.5M90.3 68.6L91.4 72.0M48.2 85.5L49.9 81.5M98.5 30.0L101.6 30.9M83.1 85.5L78.8 86.2M93.1 12.0L96.3 7.5M12.0 79.9L6.4 80.3M44.3 101.5L41.8 101.6M63.6 84.6L61.9 80.7M99.2 49.1L101.6 51.6M9.0 54.1L11.4 49.1M45.3 3.3L42.9 0.4M51.1 87.1L49.3 81.4M6.8 13.9L3.4 11.2M92.1 57.5L95.6 62.0M65.1 86.2L61.8 82.0M81.1 11.6L85.1 13.9M18.8 82.2L18.4 78.3M83.1 96.8L81.6 101.3M59.0 13.3L63.5 16.5M4.1 40.8L0.4 38.0M59.7 100.6L55.3 101.6M13.6 42.9L10.1 39.5M5.9 56.1L11.3 53.7M65.6 3.7L66.5 0.4M88.4 23.7L86.1 28.5M15.4 52.2L19.5 47.8M88.2 7.9L92.2 6.4M62.7 8.1L65.7 12.2M22.3 14.2L27.7 13.7M62.5 96.0L60.0 91.6M2.4 68.7L0.4 67.1M46.8 10.8L51.1 14.1M91.0 47.0L85.0 49.3M91.2 36.0L93.1 42.1M7.9 46.4L5.5 40.5M85.6 31.6L80.5 29.6M91.2 60.0L87.9 63.2M15.6 46.2L20.0 47.2M44.0 91.3L38.7 91.1M12.7 80.4L9.5 77.9M87.8 42.6L83.0 42.5M82.4 24.9L77.1 25.6M76.9 89.9L71.2 89.4M39.8 85.6L43.0 82.9M15.8 40.0L21.2 38.0M13.5 85.7L10.5 81.8M31.0 4.8L34.4 2.2M39.2 13.6L42.5 18.9M97.1 82.1L98.2 85.7M23.1 7.7L26.4 2.9M28.4 11.5L33.5 12.4M52.1 17.2L56.0 22.3M65.9 13.3L69.0 16.3M13.7 64.6L10.7 61.7M15.6 37.2L19.8 37.4M81.9 93.8L82.0 98.6M3.1 72.5L0.4 70.2M73.2 14.7L70.9 20.6M18.8 13.8L23.1 17.0M87.3 69.4L83.8 73.5M82.4 90.2L78.5 90.2M96.5 82.4L99.4 88.0M87.2 12.7L91.4 13.1M13.5 58.5L12.4 52.2M97.6 83.0L101.6 82.8M19.2 94.0L15.4 95.8M83.4 14.2L88.0 11.1M5.8 85.8L1.5 86.1M34.4 14.6L37.7 17.2M75.8 12.9L79.9 14.6M74.1 88.2L73.5 91.9M97.1 25.7L100.0 21.4M13.5 86.2L14.8 82.3M5.3 46.3L10.8 44.1M77.5 85.8L75.3 81.3M92.3 73.3L94.8 78.3M92.6 53.1L89.6 58.1M4.4 68.8L3.8 65.1M64.4 16.3L64.1 22.3M11.3 23.9L16.6 24.0M80.5 94.2L76.6 93.5M24.5 17.9L27.6 20.9M80.9 99.1L79.8 101.6M3.1 22.6L0.4 17.7M72.5 8.6L78.2 6.9M88.3 23.9L91.6 25.7M18.6 20.7L23.9 22.9M89.7 84.3L89.7 88.6M65.1 92.5L63.4 95.5M6.6 78.9L7.6 73.4M32.4 11.8L35.7 14.4M79.4 13.1L82.5 16.2M84.7 26.6L80.9 29.9M6.6 87.0L3.5 90.6M91.1 57.4L89.4 63.0M39.4 14.2L37.4 17.6M77.7 16.6L73.1 21.1M27.2 10.9L30.8 8.7M23.1 2.2L19.9 0.4M1.9 36.7L0.4 39.2M97.6 82.9L99.5 87.9M0.7 48.0L0.4 49.9' stroke='%2313663a' stroke-width='1.3' stroke-linecap='round' fill='none'/%3E%3Cpath d='M14.4 49.5L18.9 50.6M43.8 92.2L38.7 95.1M96.3 51.8L95.0 56.9M1.4 42.5L0.4 41.4M23.2 99.9L23.6 101.6M75.4 15.6L76.0 20.6M62.9 11.3L64.9 5.5M75.6 94.8L72.4 92.9M6.1 21.6L2.6 16.2M81.5 82.8L80.7 78.9M9.2 76.5L5.7 72.8M66.7 94.0L61.9 90.1M35.8 93.1L30.3 92.9M16.5 84.6L10.5 86.5M16.1 53.8L20.4 49.5M39.6 12.3L43.7 9.0M71.9 11.6L75.7 6.9M4.8 54.9L4.8 49.8M75.9 95.2L71.1 93.0M55.8 15.0L54.0 19.0M36.7 16.5L35.0 21.8M14.8 28.1L16.5 31.1M10.4 25.7L7.6 23.5M1.2 73.3L0.4 72.7M86.7 74.0L80.6 75.5M48.5 99.6L49.2 101.6M62.4 96.1L60.1 90.9M28.3 96.0L25.8 98.7M74.8 87.6L71.2 92.8M12.8 26.2L11.2 20.1M78.5 99.3L80.6 101.6M30.0 13.2L31.3 9.6M12.7 80.0L8.3 78.2M45.9 90.0L39.7 91.8M97.5 26.4L100.5 28.7M54.2 95.4L52.3 98.9M44.6 91.7L40.2 89.8M70.8 10.2L73.4 6.2M86.3 63.9L81.7 66.4M87.7 76.2L91.9 79.5M72.8 17.5L69.8 22.0M83.9 24.0L78.0 23.5M67.9 99.0L71.4 101.6M20.1 17.3L20.9 11.8M65.4 6.7L68.1 1.5M80.3 90.8L74.7 89.7M90.1 62.0L94.8 65.8M82.7 96.3L86.5 98.6M14.9 41.4L18.9 39.4M38.4 91.4L33.4 87.7M4.5 30.2L8.0 25.3M87.7 82.7L83.9 85.5M18.9 20.8L20.6 25.2M63.3 86.2L63.8 80.6M84.8 25.0L79.4 24.5M50.7 88.3L49.1 84.1M6.2 21.9L3.4 16.4M90.8 16.6L93.8 21.4M70.4 85.4L67.1 81.7M57.3 99.2L54.5 101.6M28.2 94.9L25.5 99.5M17.3 18.9L21.9 20.9M10.6 46.1L10.7 41.8M36.1 95.0L30.8 93.2M62.9 14.4L59.9 19.9M46.8 100.1L50.4 101.6M10.7 9.8L7.7 7.5M5.9 82.0L3.9 87.0M24.4 6.9L28.2 9.2M17.1 30.0L21.5 34.1M18.5 20.0L23.2 17.0M86.1 22.9L85.4 28.8M63.3 84.8L68.0 81.0M80.2 20.3L75.7 24.4M4.3 21.7L0.4 24.1M31.2 92.1L25.6 94.1M31.7 86.9L27.9 82.6M16.8 26.5L22.5 24.0M61.2 87.7L64.0 84.6M11.8 51.1L16.5 47.3M11.3 44.9L7.7 42.0M16.5 68.6L19.9 72.2M17.8 80.0L22.5 77.8M73.6 7.9L75.3 11.4M2.0 53.0L0.4 50.8M2.8 28.4L0.4 26.7M12.4 79.9L10.5 74.9M43.7 84.7L46.3 81.3M15.0 71.5L20.1 69.3M47.8 91.6L43.3 87.5M8.3 62.1L13.2 60.7M10.8 28.6L8.0 25.2M43.6 95.9L40.1 99.4M95.5 37.7L95.0 44.2M80.0 16.3L85.6 13.5M15.2 76.3L10.4 72.4M26.0 13.8L29.8 13.1M43.3 6.2L46.9 4.6M60.3 12.9L62.8 15.9M78.7 83.8L73.5 80.5M31.5 87.5L35.7 83.7M48.3 96.7L44.5 99.5M6.8 45.4L6.4 41.8M45.9 5.6L48.9 8.6M9.8 82.6L5.8 81.1M50.2 86.3L49.8 82.3M35.4 1.9L36.9 0.4M13.4 45.0L8.6 43.1M5.5 48.4L11.0 45.3M69.1 87.2L69.6 83.5M10.3 58.1L7.3 53.5M41.2 14.3L41.6 18.0M94.4 69.0L95.5 73.9M50.0 13.5L53.3 12.3M66.3 1.8L64.6 0.4M74.3 86.4L71.5 81.0M55.4 11.9L59.9 7.7M84.6 63.6L81.2 64.6M50.8 11.8L56.6 8.9M78.0 19.0L76.7 24.6M86.8 59.9L80.7 59.5M17.5 21.8L18.5 16.2M46.4 6.9L50.9 4.8M92.4 35.1L98.4 37.0M57.6 94.5L52.2 93.7M12.2 61.3L16.4 56.5M41.6 4.3L46.6 0.4M31.8 88.3L28.2 90.6M74.4 99.2L73.6 101.6M38.9 0.7L41.3 0.4M9.2 72.5L5.1 70.6M36.1 5.8L40.9 7.8M32.7 17.4L29.8 20.5M2.1 59.0L0.4 57.5M61.3 94.9L57.3 92.9M53.9 4.6L58.7 3.1M6.4 23.0L2.4 19.7M82.3 95.6L85.4 101.0M59.0 4.7L62.6 5.3M48.4 8.4L53.0 6.8M52.5 85.4L52.7 80.7M89.2 54.7L86.1 57.8M7.4 53.5L6.7 47.3M54.2 7.4L58.4 2.7M61.1 4.2L62.9 8.5M99.9 35.2L101.6 33.1M0.8 54.4L0.4 57.9M9.1 68.9L12.5 67.2M15.6 31.5L19.4 32.1M86.5 76.2L80.5 76.7M17.6 29.5L23.4 30.7M7.4 20.9L10.4 18.0M11.5 10.9L10.4 5.1M58.7 6.4L61.6 9.9M58.9 12.9L63.1 15.3M100.8 39.3L101.6 36.4M11.6 27.1L13.3 21.0M9.4 13.4L4.0 13.7M28.3 17.2L28.1 22.4M74.8 1.8L72.4 0.4M23.6 96.6L22.9 101.6M87.1 52.1L81.9 52.4M12.8 68.2L10.6 62.4M15.6 52.0L21.8 53.6M72.0 12.0L74.6 8.0M6.1 39.0L7.1 34.3M98.9 40.0L101.6 42.3M6.5 48.1L9.7 45.9M11.2 82.9L7.8 81.4M54.0 9.4L56.9 5.4M82.1 15.9L81.4 21.7M8.2 21.0L14.6 21.2M58.9 85.7L60.3 79.7M42.1 86.6L41.7 81.4M2.4 58.1L0.4 62.8M91.9 89.1L92.1 93.9M4.3 63.0L9.3 59.9M63.9 3.5L65.0 0.4M13.3 68.1L11.2 65.2M86.5 23.4L82.9 27.6M52.7 17.3L55.0 20.3M62.5 12.3L67.9 11.0M13.7 45.8L18.4 42.2M84.7 41.2L81.7 38.5M16.1 74.9L19.4 71.6M82.0 93.3L81.9 97.2M79.0 95.2L75.0 96.4M40.1 99.8L41.9 101.6M22.9 81.0L23.9 76.2M68.5 1.2L65.5 0.4M16.8 30.1L21.6 27.9M89.4 82.6L83.5 83.1M2.8 22.8L0.4 25.4M62.0 96.0L59.4 101.1M78.2 94.3L75.0 92.8M44.7 100.5L46.2 101.6M100.9 68.3L101.6 71.4M7.3 47.9L12.1 44.1M7.7 83.5L5.6 86.6M49.8 86.8L50.4 83.1M42.1 5.2L45.4 2.3M88.0 93.8L89.6 97.3M7.7 35.7L2.2 34.0M16.4 89.8L11.1 92.7M19.1 79.9L19.5 74.6M97.3 21.7L101.4 19.4M7.1 80.2L3.3 78.2M84.7 12.6L84.1 16.7M53.5 4.0L50.6 0.4M16.5 83.8L10.4 84.1M90.4 77.1L91.2 82.2M42.5 96.0L36.7 98.6M93.5 62.4L88.7 64.8M91.1 68.5L93.3 74.4M90.2 40.6L87.2 43.3M97.0 62.8L101.6 64.9M42.9 10.0L46.7 13.6M57.5 1.7L54.0 0.4' stroke='%231d7d47' stroke-width='1.3' stroke-linecap='round' fill='none'/%3E%3Cpath d='M94.2 31.2L94.2 37.3M71.2 85.0L72.9 80.1M83.5 89.2L78.0 87.0M96.7 23.5L101.6 25.2M87.1 27.7L80.9 28.1M24.9 92.1L24.4 87.3M43.5 88.9L39.7 89.7M15.7 58.9L19.6 57.0M59.2 92.6L56.9 87.5M20.0 17.9L25.4 14.6M17.2 93.1L17.3 89.1M32.5 93.2L29.6 99.0M67.0 96.2L65.6 91.9M62.0 93.1L58.2 88.6M17.5 42.4L20.6 44.6M65.8 87.7L70.3 83.5M2.7 39.9L0.4 44.1M77.2 93.1L77.5 97.8M9.7 64.6L10.2 61.1M92.3 48.2L87.3 50.2M50.7 10.8L53.9 16.1M32.0 1.7L28.5 0.4M24.9 15.8L29.0 11.5M99.7 66.7L101.6 65.7M45.0 16.9L42.1 20.0M71.5 100.2L68.9 101.6M43.0 8.1L48.8 5.3M12.5 42.2L13.3 37.7M85.0 21.5L88.8 22.6M92.6 11.3L97.2 11.5M87.9 66.5L84.8 68.3M15.6 19.4L20.9 20.2M82.0 7.3L86.6 6.1M39.9 7.0L44.1 6.9M45.0 6.7L47.7 1.6M52.3 11.5L55.4 14.0M83.5 5.1L87.2 3.7M66.9 8.5L71.2 10.1M77.5 8.5L82.5 9.3M87.0 31.6L81.0 30.5M95.5 62.6L96.4 68.8M73.6 14.7L72.2 19.9M81.5 16.4L85.1 16.9M5.3 59.3L0.4 57.6M84.8 29.5L79.3 28.2M15.2 78.1L13.6 73.5M79.9 96.7L78.6 101.3M16.6 71.7L22.1 69.3M0.9 65.4L0.4 65.5M78.7 14.3L84.7 12.2M63.0 1.1L61.7 0.4M88.0 21.7L92.6 20.9M47.2 97.2L43.1 98.1M91.7 34.0L94.3 36.4M28.0 95.2L21.9 96.3M49.8 3.4L51.7 0.4M6.1 59.8L11.1 56.7M17.7 28.1L21.6 30.4M92.1 12.0L97.3 9.5M20.4 83.3L18.4 78.9M49.1 7.9L50.5 4.3M26.2 17.4L29.3 19.1M96.8 30.3L99.7 32.6M46.9 92.0L43.4 90.2M24.9 4.5L22.1 0.6M96.1 70.5L94.1 76.4M84.5 42.8L79.3 43.6M58.1 8.1L61.0 11.0M58.9 3.8L56.4 0.4M43.6 1.7L47.9 0.4M74.0 10.4L78.2 5.8M11.7 52.2L8.9 50.1M8.6 42.6L6.9 36.5M22.6 6.3L26.5 10.0M71.1 89.2L69.4 85.2M3.5 39.5L0.4 37.1M93.3 74.6L93.6 79.1M76.0 8.7L79.3 10.5M19.0 25.9L23.2 28.6M60.1 98.4L62.2 101.6M31.0 6.8L32.4 2.2M96.2 49.7L100.5 51.0M82.7 12.8L83.4 18.1M92.1 62.2L93.2 65.7M91.0 72.7L94.2 74.9M88.7 67.8L87.5 71.8M69.2 8.8L73.5 9.3M44.6 12.2L48.3 13.6M59.5 1.4L63.4 0.4M87.7 84.4L83.9 83.5M50.3 90.2L46.8 86.4M83.7 10.5L86.9 14.2M88.7 33.4L91.6 35.5M12.5 42.6L8.5 38.9M81.7 82.8L75.7 83.2M86.5 81.1L84.1 86.0M82.3 22.5L77.5 26.8M75.2 94.8L71.9 97.9M87.1 6.8L90.5 5.0M87.5 24.0L87.1 28.7M11.7 70.2L15.0 65.7M69.2 11.2L74.3 14.9M45.8 7.2L48.4 2.8M37.1 11.7L40.1 7.7M31.5 17.0L29.1 22.6M29.5 95.0L25.2 96.0M1.5 32.7L0.4 34.7M85.3 13.5L83.5 17.7M1.7 75.3L0.4 80.1M97.1 56.8L100.4 61.4M92.1 23.0L98.0 24.6M45.6 99.5L42.7 101.6M65.9 0.9L68.6 0.4M61.8 14.6L64.8 18.0M5.1 81.2L3.8 85.2M15.0 21.4L13.9 15.1M88.6 70.2L91.1 73.0M54.6 89.9L53.4 86.6M56.3 88.3L52.2 87.1M76.6 2.7L78.0 0.4M87.3 30.4L81.9 31.6M3.8 25.0L0.4 24.6M69.2 14.9L72.2 18.4M14.9 83.5L11.0 79.1M23.8 96.8L23.2 101.6M71.6 93.1L67.5 89.4M84.1 74.8L78.9 72.2M44.3 90.7L41.4 87.8M16.6 31.8L20.0 33.0M92.5 25.0L97.3 25.9M42.1 10.8L46.5 11.0M57.9 7.7L61.9 4.3M34.1 96.3L31.0 93.0M32.0 4.1L37.0 3.6M84.1 4.9L87.2 2.6M71.8 99.8L70.5 101.6M17.9 82.4L12.7 82.6M11.6 56.1L7.5 53.1M95.1 16.4L100.5 16.6M11.3 87.7L6.0 84.2M8.5 33.1L8.8 27.6M9.0 67.8L14.3 64.6M48.8 88.2L45.8 85.4M67.6 91.7L65.4 96.6M4.1 45.3L3.8 41.7M24.0 94.7L20.2 93.7M94.1 23.2L90.4 27.2M9.0 48.0L10.6 42.9M55.4 90.5L52.6 95.4M36.3 95.5L33.6 90.5M6.9 18.7L1.7 20.6M89.8 93.6L89.3 99.3M83.2 14.9L85.4 20.0M13.9 35.2L10.1 33.2M38.2 12.6L43.6 9.2M65.2 86.5L66.7 81.4M59.9 6.9L63.7 9.0M51.2 85.4L52.8 81.0M88.8 30.8L90.3 35.6M23.5 86.5L19.7 88.1M47.5 8.8L51.3 3.8M29.4 88.9L26.0 94.4M100.9 30.2L101.6 27.3M11.7 70.4L8.1 67.3M98.7 24.4L101.6 24.2M100.1 30.8L101.6 35.0M13.2 50.4L15.0 46.2M3.1 41.3L0.4 45.1M80.0 87.2L74.3 86.1M40.7 4.0L38.1 1.3M95.2 50.7L91.0 53.2M43.2 98.6L43.3 101.6M12.0 77.9L7.0 77.3M11.4 57.5L7.6 53.2M33.0 8.0L35.9 10.8M53.9 97.4L51.2 93.7M65.8 100.4L69.0 101.6M34.9 3.1L33.5 0.4M1.9 74.8L0.4 77.3M92.7 54.6L92.7 59.2M50.0 13.0L54.6 16.2M17.9 13.2L21.3 14.9M10.5 54.8L12.7 50.1M89.0 70.1L83.8 72.7M36.3 87.2L36.2 82.9' stroke='%232b955a' stroke-width='1.3' stroke-linecap='round' fill='none'/%3E%3Cpath d='M91.6 41.4L93.8 47.1M84.6 36.8L79.5 38.0M41.2 12.7L45.8 9.5M93.8 62.6L96.7 64.6M24.9 85.0L28.9 83.9M8.7 74.1L4.5 71.5M77.7 85.0L72.6 81.1M1.0 48.4L0.4 50.1M91.5 21.2L96.5 22.0M5.3 82.5L1.7 85.5M90.2 70.2L94.0 72.3M88.7 39.2L90.0 43.9M49.4 90.6L43.4 91.9M62.8 100.2L62.9 101.6M0.6 37.4L0.4 35.2M72.2 100.6L76.0 101.6M52.7 94.4L50.7 91.2M30.9 91.1L28.1 87.8M16.7 70.3L21.4 67.6M91.1 19.1L93.4 22.2M50.2 4.3L51.7 0.4M17.3 31.5L22.6 29.4M9.2 21.9L13.7 18.7M96.7 42.6L98.2 46.8M28.0 17.6L32.7 21.2M17.7 85.0L17.2 81.2M86.1 81.0L83.9 85.9M49.2 88.9L45.6 85.8M23.5 15.6L28.6 13.8M20.8 87.5L17.2 85.8M23.4 99.8L25.3 101.6M88.6 59.1L90.6 63.5M87.8 89.7L88.6 93.8M17.4 33.4L22.4 34.1M92.5 77.7L89.3 82.9M65.3 86.4L67.3 80.8M30.3 4.9L32.4 0.4M17.0 89.3L11.8 88.6M77.2 3.7L80.6 0.4M69.0 89.0L64.0 88.0M76.8 94.5L72.6 92.6M50.7 9.0L54.7 9.5M16.5 35.4L22.7 34.4M87.5 28.7L83.1 28.6M62.7 92.2L60.5 96.3M95.8 69.9L98.8 72.5M86.9 60.8L83.0 63.0M90.1 89.7L90.6 94.1M12.6 65.3L13.1 60.6M0.6 34.3L0.4 31.0M17.1 79.1L22.1 76.7M63.1 15.7L60.8 20.0M24.6 5.1L20.8 3.2M87.1 36.8L83.7 35.1M26.6 86.9L22.8 86.3M25.5 16.4L26.3 21.4M99.9 44.0L101.6 41.7M95.5 23.6L96.6 29.7M91.8 19.0L94.9 21.4M38.1 95.6L34.5 100.3M14.1 44.3L18.2 43.9M15.6 90.3L13.6 86.8M4.3 83.8L1.9 89.7M12.4 74.5L11.3 70.6M87.8 19.2L92.4 22.9M23.3 85.4L18.8 84.6M55.2 93.0L51.6 91.3M82.8 25.1L76.7 23.9M74.7 91.3L71.9 87.1M7.4 30.1L6.0 25.6' stroke='%2358b877' stroke-width='0.9' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") 34 round;
+}
+:root[data-temporada='navidad'] .luces {
+  inset: -3px;
+  z-index: 1;
+  border: 10px solid transparent;
+  border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='76' height='76'%3E%3Ccircle cx='24' cy='5' r='4.6' fill='%23ffd54a' opacity='.35'/%3E%3Ccircle cx='24' cy='5' r='3' fill='%23ffd54a'/%3E%3Ccircle cx='23.1' cy='4.1' r='1' fill='%23fff' opacity='.8'/%3E%3Ccircle cx='52' cy='5' r='4.6' fill='%23ff3b4f' opacity='.35'/%3E%3Ccircle cx='52' cy='5' r='3' fill='%23ff3b4f'/%3E%3Ccircle cx='51.1' cy='4.1' r='1' fill='%23fff' opacity='.8'/%3E%3Ccircle cx='24' cy='71' r='4.6' fill='%23ff3b4f' opacity='.35'/%3E%3Ccircle cx='24' cy='71' r='3' fill='%23ff3b4f'/%3E%3Ccircle cx='23.1' cy='70.1' r='1' fill='%23fff' opacity='.8'/%3E%3Ccircle cx='52' cy='71' r='4.6' fill='%23ffd54a' opacity='.35'/%3E%3Ccircle cx='52' cy='71' r='3' fill='%23ffd54a'/%3E%3Ccircle cx='51.1' cy='70.1' r='1' fill='%23fff' opacity='.8'/%3E%3Ccircle cx='5' cy='24' r='4.6' fill='%237fd3ff' opacity='.35'/%3E%3Ccircle cx='5' cy='24' r='3' fill='%237fd3ff'/%3E%3Ccircle cx='4.1' cy='23.1' r='1' fill='%23fff' opacity='.8'/%3E%3Ccircle cx='5' cy='52' r='4.6' fill='%23ffd54a' opacity='.35'/%3E%3Ccircle cx='5' cy='52' r='3' fill='%23ffd54a'/%3E%3Ccircle cx='4.1' cy='51.1' r='1' fill='%23fff' opacity='.8'/%3E%3Ccircle cx='71' cy='24' r='4.6' fill='%23ffd54a' opacity='.35'/%3E%3Ccircle cx='71' cy='24' r='3' fill='%23ffd54a'/%3E%3Ccircle cx='70.1' cy='23.1' r='1' fill='%23fff' opacity='.8'/%3E%3Ccircle cx='71' cy='52' r='4.6' fill='%237fd3ff' opacity='.35'/%3E%3Ccircle cx='71' cy='52' r='3' fill='%237fd3ff'/%3E%3Ccircle cx='70.1' cy='51.1' r='1' fill='%23fff' opacity='.8'/%3E%3C/svg%3E") 10 round;
+  filter: drop-shadow(0 0 1.5px rgb(255 230 150 / 0.9));
+  animation: titilar 2.4s ease-in-out infinite alternate;
+}
+@keyframes titilar { from { opacity: 1; } to { opacity: 0.6; } }
+
+/* El emoji de las principales, ladeado sobre la esquina. */
+:root[data-temporada='navidad'] .tarjeta[data-emoji]::after {
+  position: absolute;
+  top: -12px;
+  right: 16px;
+  font-size: 26px;
+  line-height: 1;
+  transform: rotate(14deg);
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.2));
+  pointer-events: none;
+  z-index: 2;
+}
+:root[data-temporada='navidad'] .tarjeta[data-emoji='0']::after { content: '🎄'; }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='1']::after { content: '🎁'; right: auto; left: 16px; transform: rotate(-12deg); }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='2']::after { content: '🎅'; }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='3']::after { content: '❤️'; right: auto; left: 18px; transform: rotate(-10deg); font-size: 24px; }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='4']::after { content: '⭐'; transform: rotate(18deg); }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='5']::after { content: '⛄'; right: auto; left: 16px; transform: rotate(-14deg); }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='6']::after { content: '🔔'; transform: rotate(-16deg); }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='7']::after { content: '❄️'; right: auto; left: 16px; }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='8']::after { content: '🍪'; transform: rotate(10deg); }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='9']::after { content: '🕯️'; right: auto; left: 18px; transform: rotate(-8deg); }
+
+/* La barra de abajo: un gorrito de Papá Noel en la esquina. */
+:root[data-temporada='navidad'] .barra-flotante::after {
+  content: '🎅';
+  position: absolute;
+  top: -14px;
+  left: 14px;
+  font-size: 22px;
+  transform: rotate(-16deg);
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.2));
+  pointer-events: none;
+}
+
+/* Franja de bastón arriba de todo. */
+:root[data-temporada='navidad'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: calc(env(safe-area-inset-top, 0px) + 6px);
+  z-index: 40;
+  pointer-events: none;
+  background: repeating-linear-gradient(-45deg, var(--rojo-navidad) 0 8px, #ffffff 8px 16px);
+}
+/* Nieve que cae detrás de las pastillas. Es una capa propia que se mueve
+   con transform (barato: no repinta), más alta que la pantalla por 600px,
+   que es un múltiplo de los dos mosaicos de copos: al volver al principio
+   queda igual y no se nota el salto. Arranca a los 5 segundos de abrir la
+   app, con un fundido suave. */
+:root[data-temporada='navidad'] body::before {
+  content: '';
+  position: fixed;
+  inset: -600px 0 0 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+  background-image:
+    radial-gradient(5px 5px at 30px 40px, var(--copo), transparent 70%),
+    radial-gradient(6px 6px at 170px 120px, var(--copo), transparent 70%),
+    radial-gradient(4.5px 4.5px at 90px 230px, var(--copo), transparent 70%),
+    radial-gradient(5px 5px at 210px 270px, var(--copo), transparent 70%),
+    radial-gradient(3.5px 3.5px at 60px 20px, var(--copo-2), transparent 70%),
+    radial-gradient(4px 4px at 140px 90px, var(--copo-2), transparent 70%),
+    radial-gradient(3.5px 3.5px at 20px 150px, var(--copo-2), transparent 70%);
+  background-size: 240px 300px, 240px 300px, 240px 300px, 240px 300px, 180px 200px, 180px 200px, 180px 200px;
+  animation:
+    nieve-aparece 3s ease 5s forwards,
+    nieve 45s linear 5s infinite;
+}
+@keyframes nieve-aparece { to { opacity: 1; } }
+@keyframes nieve {
+  from { transform: translateY(0); }
+  to { transform: translateY(600px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-temporada='navidad'] body::before { animation: none; opacity: 1; }
+  :root[data-temporada='navidad'] .luces { animation: none; }
+}
+
+/* Contraste en los temas de temporada (navideño y aniversario): los fondos
+   son rosados y algo más oscuros que el blanco, y el rojo, el ámbar y el
+   verde de siempre no llegaban a 4,5:1 sobre ellos. Se oscurecen un poco
+   las variables de Tailwind, así cada text-red-500 o text-marca-600 de la
+   app las toma sin tocar los componentes. */
+:root[data-temporada] {
+  --color-red-500: #b00d28;
+  --color-red-600: #9c0b23;
+  --color-amber-500: #a35200;
+  --color-amber-600: #8f4800;
+  --color-marca-500: #05684a;
+  --color-marca-600: #05684a;
+}

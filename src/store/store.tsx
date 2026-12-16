@@ -11,7 +11,9 @@
  *    manda solo cuando vuelve. Nada se pierde por estar en el subte.
  */
 
-import { aplicarTema, temaEfectivo } from '../lib/tema.ts';
+import { aplicarTema, preferenciaGuardada } from '../temas/aplicar.ts';
+import { hoyEnPanama, msHastaMedianoche } from '../temas/fechas.ts';
+import { temaEfectivo } from '../temas/registro.ts';
 import {
   createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState,
   type ReactNode,
@@ -956,16 +958,32 @@ export function Store({ children }: { children: ReactNode }) {
    * quien entro, antes de que se dibuje nada: si se hiciera al montar una
    * pantalla, la app parpadearia del tema del sistema al elegido.
    */
-  // Se revisa cada hora por si la app queda abierta al pasar la medianoche
-  // del 24 de diciembre (entra el navideño) o del 1 de enero (se va).
-  const [horaTema, setHoraTema] = useState(() => new Date().getHours());
+  // Se revisa al pasar la medianoche de Panamá (por si la app queda abierta
+  // cuando entra o sale una temporada), al volver a primer plano y cuando el
+  // teléfono cambia entre claro y oscuro (para el automático).
+  const [relojTema, setRelojTema] = useState(0);
   useEffect(() => {
-    const id = window.setInterval(() => setHoraTema(new Date().getHours()), 60 * 60 * 1000);
-    return () => window.clearInterval(id);
+    const tic = () => setRelojTema((x) => x + 1);
+    let espera = 0;
+    const programar = () => {
+      espera = window.setTimeout(() => { tic(); programar(); }, msHastaMedianoche() + 1000);
+    };
+    programar();
+    const alVolver = () => { if (document.visibilityState === 'visible') tic(); };
+    document.addEventListener('visibilitychange', alVolver);
+    const sistema = window.matchMedia?.('(prefers-color-scheme: dark)');
+    sistema?.addEventListener?.('change', tic);
+    return () => {
+      window.clearTimeout(espera);
+      document.removeEventListener('visibilitychange', alVolver);
+      sistema?.removeEventListener?.('change', tic);
+    };
   }, []);
   useEffect(() => {
-    aplicarTema(temaEfectivo(estado.me?.theme ?? 'auto'));
-  }, [estado.me?.theme, horaTema]);
+    // Mientras no se sabe quién entró, lo último que se vio en este teléfono.
+    const preferencia = estado.me?.theme ?? preferenciaGuardada();
+    aplicarTema(temaEfectivo(preferencia, hoyEnPanama()).tema, preferencia);
+  }, [estado.me?.theme, relojTema]);
 
   const valor = useMemo(
     () => ({
