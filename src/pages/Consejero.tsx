@@ -164,7 +164,15 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
 
   // Sin animacion: un desplazamiento suave por cada fragmento que llega se
   // pisa con el siguiente y la pantalla tiembla mientras escribe.
+  //
+  // Al abrir el consejero NO: se empieza desde arriba, con el objetivo del
+  // mes y los avisos a la vista. Antes este efecto corría también al montar y
+  // la página aparecía ya desplazada hasta el fondo. Sin mensajes, arriba.
   useEffect(() => {
+    if (mensajes.length === 0) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
     if (!pegadoAbajo.current) return;
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'auto' });
   }, [mensajes]);
@@ -411,11 +419,11 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
           lugar para que nada quede debajo. */}
       <div
         ref={compositorRef}
-        className="compositor compositor-vidrio fixed md:static inset-x-0 bottom-0 z-20 px-4 md:px-0 pt-2 space-y-2"
+        className="compositor fixed md:static inset-x-0 z-20 px-4 md:px-0 space-y-2 pointer-events-none md:pointer-events-auto"
       >
         <div className="max-w-3xl mx-auto space-y-2">
       {foto && (
-        <div className="flex items-center gap-3 superficie borde border rounded-2xl p-2">
+        <div className="pieza-vidrio pointer-events-auto flex items-center gap-3 rounded-2xl p-2">
           <img src={`data:${foto.tipo};base64,${foto.datos}`} alt="Factura" className="h-14 w-14 object-cover rounded-xl" />
           <span className="flex-1 t-nota txt-2">Foto lista para mandar</span>
           <button onClick={() => setFoto(null)} aria-label="Quitar la foto" className="w-11 h-11 flex items-center justify-center txt-3">
@@ -428,7 +436,7 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
         {/* La factura: abre la cámara en el teléfono, o elegir una foto. */}
         <label
           aria-label="Mandar la foto de una factura"
-          className="campo-vidrio w-12 h-12 shrink-0 rounded-full borde border flex items-center justify-center txt-2 active:scale-[0.92]"
+          className="pieza-vidrio pointer-events-auto w-12 h-12 shrink-0 rounded-full flex items-center justify-center txt-2 active:scale-[0.92]"
         >
           <Icono nombre="camera" size={19} />
           <input
@@ -443,7 +451,7 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
           placeholder="Pregunta algo..."
           enterKeyHint="send"
           aria-label="Tu pregunta"
-          className="campo-vidrio flex-1 min-w-0 min-h-12 px-4 rounded-2xl borde border txt t-campo outline-none focus:border-marca-500"
+          className="pieza-vidrio pointer-events-auto flex-1 min-w-0 min-h-12 px-4 rounded-full txt t-campo outline-none focus:border-marca-500"
         />
         {/* Redondo y del tamaño del campo, con la flecha adentro: es la forma
             que tiene este botón en cualquier chat, y además el ícono que pedía
@@ -457,12 +465,10 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
           disabled={!pensando && pregunta.trim() === '' && !foto}
           aria-label={pensando ? 'Detener la respuesta' : 'Preguntar'}
           className={cn(
-            'w-12 h-12 shrink-0 rounded-full flex items-center justify-center',
-            'border border-white/15 shadow-md transition-all duration-100',
-            'active:scale-[0.92] disabled:opacity-30 disabled:pointer-events-none',
-            pensando
-              ? 'superficie-2 borde txt-2 shadow-none'
-              : 'bg-marca-600 text-white shadow-marca-600/30 hover:brightness-110',
+            'pointer-events-auto w-12 h-12 shrink-0 rounded-full flex items-center justify-center',
+            'transition-all duration-100',
+            'active:scale-[0.92] disabled:pointer-events-none',
+            pensando ? 'pieza-vidrio txt-2' : 'pieza-vidrio-marca text-white',
           )}
         >
           <Icono nombre={pensando ? 'square' : 'arrow-up'} size={pensando ? 15 : 20} />

@@ -603,32 +603,53 @@
   }
 }
 
-/* El compositor del consejero es de vidrio, como las barras: deja ver lo que
-   pasa por debajo, desenfocado, en vez de un bloque sólido. */
-.compositor-vidrio {
-  background: var(--fondo);
-  background: color-mix(in srgb, var(--fondo) 55%, transparent);
-  -webkit-backdrop-filter: blur(24px) saturate(1.8);
-  backdrop-filter: blur(24px) saturate(1.8);
-  /* Sin borde duro arriba: el vidrio se funde con lo que pasa por detrás. */
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 8px);
-  mask-image: linear-gradient(to bottom, transparent, #000 8px);
-}
-.campo-vidrio {
+/* El compositor del consejero no tiene fondo: son tres piezas sueltas de
+   vidrio —cámara, campo y enviar— y entre ellas se ve lo que pasa por detrás.
+   Desenfoque de 12px: en piezas de 48px uno más grande se lava y, en algunos
+   navegadores, ni siquiera se dibuja. */
+.pieza-vidrio {
   background: var(--superficie);
-  background: color-mix(in srgb, var(--superficie) 60%, transparent);
+  background: color-mix(in srgb, var(--superficie) 55%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.8);
+  backdrop-filter: blur(12px) saturate(1.8);
+  border: 0.5px solid rgb(0 0 0 / 0.08);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.55), 0 4px 16px -6px rgb(0 0 0 / 0.18);
 }
-@media (min-width: 768px) {
-  .compositor-vidrio { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-mask-image: none; mask-image: none; }
+/* Enviar: vidrio teñido de verde. Apagado, el mismo vidrio sin tinta. */
+.pieza-vidrio-marca {
+  background: var(--color-marca-600);
+  background: color-mix(in srgb, var(--color-marca-600) 82%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.8);
+  backdrop-filter: blur(12px) saturate(1.8);
+  border: 0.5px solid rgb(255 255 255 / 0.2);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.35), 0 4px 16px -6px rgb(0 0 0 / 0.25);
+}
+.pieza-vidrio-marca:disabled {
+  background: color-mix(in srgb, var(--superficie) 55%, transparent);
+  color: var(--texto-3);
+  border-color: rgb(0 0 0 / 0.08);
+}
+:root[data-tema='oscuro'] .pieza-vidrio,
+:root[data-tema='oscuro'] .pieza-vidrio-marca:disabled {
+  border-color: rgb(255 255 255 / 0.10);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.10), 0 4px 16px -6px rgb(0 0 0 / 0.5);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema='claro']) .pieza-vidrio,
+  :root:not([data-tema='claro']) .pieza-vidrio-marca:disabled {
+    border-color: rgb(255 255 255 / 0.10);
+    box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.10), 0 4px 16px -6px rgb(0 0 0 / 0.5);
+  }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .compositor-vidrio { background: var(--fondo); -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-mask-image: none; mask-image: none; }
-  .campo-vidrio { background: var(--superficie); }
+  .pieza-vidrio, .pieza-vidrio-marca:disabled { background: var(--superficie); }
+  .pieza-vidrio-marca { background: var(--color-marca-600); }
 }
 
-/* El compositor del consejero llega hasta el borde de abajo: la barra flota
-   encima y, aunque se achique al desplazarse, no queda un hueco por donde se
-   vea la conversacion. */
+/* Pegado a la barra de abajo: --alto-barra lo mide AppLayout y cambia cuando
+   la barra se encoge al desplazarse, así el compositor la acompaña. */
 @media (max-width: 767px) {
-  .compositor { padding-bottom: calc(5.1rem + var(--piso)); }
+  .compositor {
+    bottom: calc(var(--piso) + var(--alto-barra, 4.4rem) + 0.5rem);
+  }
 }
