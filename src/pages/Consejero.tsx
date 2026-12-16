@@ -295,7 +295,7 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
   if (disponible === false) {
     return (
       <div className="space-y-4">
-        <h1 className="t-seccion font-semibold txt tracking-tight">Consejero</h1>
+        <h1 className="sr-only">Consejero</h1>
         <Tarjeta>
           <Vacio
             icono="sparkles"
@@ -315,8 +315,8 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="t-seccion font-semibold txt tracking-tight">Consejero</h1>
-        <div className="flex gap-2 mt-2">
+        <h1 className="sr-only">Consejero</h1>
+        <div className="flex gap-2">
           <button
             onClick={() => setHoja('conversaciones')}
             className="flex-1 min-h-11 rounded-2xl superficie borde border t-nota font-medium txt-2 flex items-center justify-center gap-1.5"
