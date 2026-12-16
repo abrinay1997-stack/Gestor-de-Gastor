@@ -4,8 +4,7 @@
  */
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { SeccionAniversario } from '../components/aniversario/Aniversario.tsx';
-import { useAniversario } from '../temas/useAniversario.ts';
+import { TarjetaNota } from '../components/aniversario/Aniversario.tsx';
 import { useStore } from '../store/store.tsx';
 import { api } from '../api/client.ts';
 import type { Descarte } from '../api/client.ts';
@@ -86,6 +85,9 @@ export function Ajustes() {
           </Boton>
         )}
       </Tarjeta>
+
+      {/* El 23: la nota del aniversario, para volver a verla. */}
+      <TarjetaNota />
 
       {/* Todo lo que no es el dia a dia vive aca, en una sola lista. Antes
           los presupuestos y los pagos habituales eran dos tarjetas abiertas
@@ -1637,7 +1639,6 @@ function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => vo
   const actual = me?.theme ?? 'auto';
   const [elegido, setElegido] = useState<Tema>(actual);
   useEffect(() => { setElegido(actual); }, [actual]);
-  const aniversario = useAniversario(abierta);
 
   async function elegir(t: Tema) {
     if (t === elegido) return;
@@ -1658,7 +1659,7 @@ function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => vo
     <Hoja abierta={abierta} alCerrar={alCerrar} titulo="Temas">
       <div className="space-y-4">
         <div className="rounded-2xl superficie-2 overflow-hidden" role="radiogroup" aria-label="Tema">
-          {REGISTRO.map(({ id: t, icono, emoji }) => (
+          {REGISTRO.filter((t) => !t.oculto).map(({ id: t, icono, emoji }) => (
             <button
               key={t}
               role="radio"
@@ -1674,7 +1675,6 @@ function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => vo
             </button>
           ))}
         </div>
-        <SeccionAniversario datos={aniversario.datos} recargar={() => void aniversario.recargar()} />
       </div>
     </Hoja>
   );

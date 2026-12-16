@@ -501,6 +501,8 @@ export interface Recurring {
 
 export const TEMAS = ['auto', 'claro', 'oscuro', 'navidad', 'aniversario'] as const;
 export type Tema = (typeof TEMAS)[number];
+/** Los que una persona puede elegir. El aniversario no: se pone solo el 23. */
+export const TEMAS_ELEGIBLES = ['auto', 'claro', 'oscuro', 'navidad'] as const satisfies readonly Tema[];
 
 export const TEMA_LABEL: Record<Tema, string> = {
   auto: 'Automático',

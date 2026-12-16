@@ -21,7 +21,7 @@ export const FONDO: Record<'claro' | 'oscuro' | 'navidad' | 'aniversario', strin
   claro: '#f2f2f7',
   oscuro: '#000000',
   navidad: '#f2dfe1',
-  aniversario: '#f6e1e6',
+  aniversario: '#4a0d1e',
 };
 
 export function sistemaOscuro(): boolean {

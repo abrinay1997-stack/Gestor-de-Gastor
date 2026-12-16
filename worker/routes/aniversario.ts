@@ -152,14 +152,14 @@ export async function leerFoto(_req: Request, env: Env, sesion: Sesion, mes: str
 }
 
 /**
- * Los borradores del mes. Corre en el disparador diario: del 18 al 22 (hora
+ * Los borradores del mes. Corre en el disparador diario: del 19 al 22 (hora
  * de Panamá), en cada hogar que tenga quien apruebe y todavía no tenga
  * mensaje este mes, le pide uno al consejero. Si la IA falla, deja el
  * borrador vacío para que lo escriba a mano quien aprueba.
  */
 export async function generarBorradores(env: Env, ahora = new Date()): Promise<number> {
   const hoy = hoyEnPanama(ahora);
-  if (hoy.dia < 18 || hoy.dia > 22) return 0;
+  if (hoy.dia < 19 || hoy.dia > 22) return 0;
   const mes = mesPanama(hoy);
   const { results } = await env.DB.prepare(
     `SELECT c.household_id FROM aniversario_config c

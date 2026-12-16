@@ -21,16 +21,17 @@
           var p = {};
           new Intl.DateTimeFormat('en-US', { timeZone: 'America/Panama', month: 'numeric', day: 'numeric' })
             .formatToParts(new Date()).forEach(function (x) { p[x.type] = +x.value; });
+          if (pref === 'aniversario') pref = 'auto';
           var t = p.day === 23 ? 'aniversario' : (p.month === 12 && p.day >= 24) ? 'navidad' : pref;
           var temp = (t === 'navidad' || t === 'aniversario') ? t : null;
           var base = temp ? 'claro' : t === 'auto'
             ? (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro') : t;
-          var fondos = { claro: '#f2f2f7', oscuro: '#000000', navidad: '#f2dfe1', aniversario: '#f6e1e6' };
+          var fondos = { claro: '#f2f2f7', oscuro: '#000000', navidad: '#f2dfe1', aniversario: '#4a0d1e' };
           d.setAttribute('data-tema', base);
           if (temp) d.setAttribute('data-temporada', temp);
           d.style.colorScheme = base === 'oscuro' ? 'dark' : 'light';
           d.style.setProperty('--fondo-entrada', fondos[temp || base]);
-          d.style.setProperty('--texto-entrada', base === 'oscuro' ? '#f2f2f7' : '#1c1c1e');
+          d.style.setProperty('--texto-entrada', (base === 'oscuro' || temp === 'aniversario') ? '#f2f2f7' : '#1c1c1e');
           var metas = document.querySelectorAll('meta[name="theme-color"]');
           for (var i = 0; i < metas.length; i++) metas[i].content = fondos[temp || base];
         } catch (e) {}

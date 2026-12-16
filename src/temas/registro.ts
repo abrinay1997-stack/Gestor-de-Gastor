@@ -26,6 +26,8 @@ export interface DefTema {
     /** Hasta cuándo, para explicarlo en Ajustes. */
     hasta: (f: FechaPanama) => string;
   };
+  /** Nadie lo puede elegir: solo se pone en su fecha (el aniversario). */
+  oculto?: boolean;
 }
 
 /** El 23 de cada mes, todo el día. */
@@ -47,7 +49,7 @@ export const REGISTRO: DefTema[] = [
     temporada: { activo: esNavidad, prioridad: 10, hasta: () => 'hasta el 1 de enero' },
   },
   {
-    id: 'aniversario', nombre: 'Aniversario', icono: 'heart', emoji: '❤️', base: 'claro',
+    id: 'aniversario', nombre: 'Aniversario', icono: 'heart', emoji: '❤️', base: 'claro', oculto: true,
     temporada: { activo: esAniversario, prioridad: 20, hasta: () => 'hoy, día 23' },
   },
 ];
@@ -71,7 +73,7 @@ export function temaEfectivo(preferencia: Tema, f: FechaPanama): Efectivo {
     .filter((t) => t.temporada?.activo(f))
     .sort((a, b) => b.temporada!.prioridad - a.temporada!.prioridad);
   if (enFecha.length) return { tema: enFecha[0].id, motivo: 'temporada' };
-  return { tema: DEF[preferencia] ? preferencia : 'auto', motivo: 'elegido' };
+  return { tema: DEF[preferencia] && !DEF[preferencia].oculto ? preferencia : 'auto', motivo: 'elegido' };
 }
 
 /** «Navideño · automático hasta el 1 de enero», o solo el nombre. */

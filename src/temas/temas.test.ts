@@ -43,7 +43,8 @@ describe('prioridad', () => {
     expect(temaEfectivo('oscuro', f(2026, 12, 23))).toEqual({ tema: 'aniversario', motivo: 'temporada' });
     expect(temaEfectivo('oscuro', f(2026, 12, 24))).toEqual({ tema: 'navidad', motivo: 'temporada' });
     expect(temaEfectivo('oscuro', f(2026, 12, 16))).toEqual({ tema: 'oscuro', motivo: 'elegido' });
-    expect(temaEfectivo('aniversario', f(2026, 6, 2))).toEqual({ tema: 'aniversario', motivo: 'elegido' });
+    // Nadie puede elegir el aniversario: fuera del 23 no se ve.
+    expect(temaEfectivo('aniversario', f(2026, 6, 2))).toEqual({ tema: 'auto', motivo: 'elegido' });
   });
   it('el 22 y el 24 de un mes cualquiera no son aniversario', () => {
     expect(temaEfectivo('claro', f(2027, 5, 22)).tema).toBe('claro');

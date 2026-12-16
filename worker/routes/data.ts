@@ -14,7 +14,7 @@ import {
   json, nuevoId, periodo, texto, unoDe,
 } from '../http.ts';
 import {
-  AccountCategory, DURACIONES, SECCIONES_INICIO, SECCIONES_MOVIMIENTOS, TEMAS, type Duracion, type Jar,
+  AccountCategory, DURACIONES, SECCIONES_INICIO, SECCIONES_MOVIMIENTOS, TEMAS_ELEGIBLES, type Duracion, type Jar,
 } from '../../shared/types.ts';
 import { validarJarras } from '../../shared/domain.ts';
 
@@ -514,7 +514,7 @@ export async function editarPerfil(req: Request, env: Env, sesion: Sesion): Prom
 
   const theme = body.theme === undefined
     ? actual.theme
-    : unoDe(body.theme, TEMAS, 'theme');
+    : unoDe(body.theme, TEMAS_ELEGIBLES, 'theme');
 
   /**
    * La foto viene ya recortada y achicada por el navegador, como data URI.

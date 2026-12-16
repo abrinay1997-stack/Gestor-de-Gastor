@@ -132,8 +132,84 @@ export function Tarjeta({ className, children, onClick, principal, borde, emoji 
       {temporada === 'navidad' && borde === 5 && (
         <><span className="guirnalda" aria-hidden /><span className="luces" aria-hidden /></>
       )}
+      {temporada === 'aniversario' && (borde === 1 || borde === 5) && <BordeCorazones />}
       {children}
     </div>
+  );
+}
+
+/**
+ * El contorno de corazones del aniversario. Un patrón de fondo recortaba los
+ * corazones en las esquinas redondeadas y en el lado derecho (el ancho de la
+ * tarjeta casi nunca es múltiplo del corazón). Acá se miden la tarjeta y su
+ * radio, se reparte una cantidad entera de corazones a lo largo del centro
+ * del borde —rectas y curvas de las esquinas— y se dibujan enteros.
+ */
+const BANDA = 14;
+const PASO = 15;
+function BordeCorazones() {
+  const ref = useRef<SVGSVGElement>(null);
+  const [caja, setCaja] = useState<{ w: number; h: number; r: number } | null>(null);
+  useEffect(() => {
+    const svg = ref.current;
+    const tarjeta = svg?.parentElement;
+    if (!svg || !tarjeta || typeof ResizeObserver === 'undefined') return;
+    const medir = () => {
+      const r = parseFloat(getComputedStyle(tarjeta).borderTopLeftRadius) || 0;
+      setCaja({ w: tarjeta.offsetWidth, h: tarjeta.offsetHeight, r });
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(tarjeta);
+    return () => ro.disconnect();
+  }, []);
+
+  const puntos: [number, number][] = [];
+  if (caja && caja.w > 2 * BANDA && caja.h > 2 * BANDA) {
+    const c = BANDA / 2;
+    const rc = Math.max(0, Math.min(caja.r - c, (caja.w - BANDA) / 2, (caja.h - BANDA) / 2));
+    const ancho = caja.w - 2 * c - 2 * rc;
+    const alto = caja.h - 2 * c - 2 * rc;
+    const arco = (Math.PI / 2) * rc;
+    // Tramos en orden: arriba, esquina, derecha, esquina, abajo, esquina,
+    // izquierda, esquina. Cada uno sabe dar un punto a una distancia.
+    const tramos: { largo: number; en: (d: number) => [number, number] }[] = [
+      { largo: ancho, en: (d) => [c + rc + d, c] },
+      { largo: arco, en: (d) => { const a = -Math.PI / 2 + d / rc; return [caja.w - c - rc + rc * Math.cos(a), c + rc + rc * Math.sin(a)]; } },
+      { largo: alto, en: (d) => [caja.w - c, c + rc + d] },
+      { largo: arco, en: (d) => { const a = d / rc; return [caja.w - c - rc + rc * Math.cos(a), caja.h - c - rc + rc * Math.sin(a)]; } },
+      { largo: ancho, en: (d) => [caja.w - c - rc - d, caja.h - c] },
+      { largo: arco, en: (d) => { const a = Math.PI / 2 + d / rc; return [c + rc + rc * Math.cos(a), caja.h - c - rc + rc * Math.sin(a)]; } },
+      { largo: alto, en: (d) => [c, caja.h - c - rc - d] },
+      { largo: arco, en: (d) => { const a = Math.PI + d / rc; return [c + rc + rc * Math.cos(a), c + rc + rc * Math.sin(a)]; } },
+    ];
+    const total = tramos.reduce((s, t) => s + t.largo, 0);
+    const n = Math.max(4, Math.round(total / PASO));
+    for (let i = 0; i < n; i++) {
+      let d = (i * total) / n;
+      for (const t of tramos) {
+        if (d <= t.largo || t === tramos[tramos.length - 1]) { puntos.push(t.en(Math.min(d, t.largo))); break; }
+        d -= t.largo;
+      }
+    }
+  }
+
+  return (
+    <svg
+      ref={ref}
+      className="corazones"
+      width={caja?.w ?? 0}
+      height={caja?.h ?? 0}
+      aria-hidden
+    >
+      {puntos.map(([x, y], i) => (
+        <path
+          key={i}
+          transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
+          d="M0 4.2 -4.3 -0.1a2.5 2.5 0 0 1 4.3-3.2 2.5 2.5 0 0 1 4.3 3.2z"
+        />
+      ))}
+    </svg>
   );
 }
 
