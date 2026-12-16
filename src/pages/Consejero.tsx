@@ -177,6 +177,26 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'auto' });
   }, [mensajes]);
 
+  /**
+   * Mientras se escribe, el menú de abajo se va y el compositor baja a su
+   * lugar: tocar otra solapa a mitad de una pregunta sacaba del consejero.
+   * Al soltar el campo se espera un momento, por si el foco vuelve (tocar la
+   * cámara, por ejemplo), para que el menú no parpadee.
+   */
+  const soltarRef = useRef<number | undefined>(undefined);
+  function alEscribir() {
+    window.clearTimeout(soltarRef.current);
+    document.documentElement.dataset.escribiendo = '';
+  }
+  function alDejarDeEscribir() {
+    window.clearTimeout(soltarRef.current);
+    soltarRef.current = window.setTimeout(() => { delete document.documentElement.dataset.escribiendo; }, 200);
+  }
+  useEffect(() => () => {
+    window.clearTimeout(soltarRef.current);
+    delete document.documentElement.dataset.escribiendo;
+  }, []);
+
   /** Lo que mide el compositor, para que la conversacion termine justo encima. */
   const compositorRef = useRef<HTMLDivElement>(null);
   const [altoCompositor, setAltoCompositor] = useState(0);
@@ -450,6 +470,8 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
           onKeyDown={(e) => { if (e.key === 'Enter') void enviar(pregunta); }}
           placeholder="Pregunta algo..."
           enterKeyHint="send"
+          onFocus={alEscribir}
+          onBlur={alDejarDeEscribir}
           aria-label="Tu pregunta"
           className="pieza-vidrio pointer-events-auto flex-1 min-w-0 min-h-12 px-4 rounded-full txt t-campo outline-none focus:border-marca-500"
         />
@@ -462,6 +484,9 @@ export function Consejero({ alVerMovimiento, inicial, alUsarInicial }: {
             haciendo lo único que hace falta en ese momento. */}
         <button
           onClick={() => (pensando ? cortar() : void enviar(pregunta))}
+          // Que tocarlo no le quite el foco al campo: el teclado sigue abierto
+          // y el menú no vuelve a aparecer a mitad del toque.
+          onPointerDown={(e) => e.preventDefault()}
           disabled={!pensando && pregunta.trim() === '' && !foto}
           aria-label={pensando ? 'Detener la respuesta' : 'Preguntar'}
           className={cn(
