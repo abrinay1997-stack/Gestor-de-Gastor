@@ -499,13 +499,14 @@ export interface Recurring {
 // Personas y hogar
 // ---------------------------------------------------------------------------
 
-export const TEMAS = ['auto', 'claro', 'oscuro'] as const;
+export const TEMAS = ['auto', 'claro', 'oscuro', 'navidad'] as const;
 export type Tema = (typeof TEMAS)[number];
 
 export const TEMA_LABEL: Record<Tema, string> = {
   auto: 'Automático',
   claro: 'Claro',
   oscuro: 'Oscuro',
+  navidad: 'Navideño',
 };
 
 export interface Member {

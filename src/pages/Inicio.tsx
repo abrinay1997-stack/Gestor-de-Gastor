@@ -317,7 +317,7 @@ export function HeroPatrimonio({ montoMinor, moneda, pie, extra, accion, alineac
   const izquierda = alineacion === 'izquierda';
 
   return (
-    <Tarjeta>
+    <Tarjeta principal>
       <div className={cn(
         izquierda ? 'flex items-start justify-between gap-3' : 'relative text-center',
       )}>

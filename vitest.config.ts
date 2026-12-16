@@ -7,5 +7,5 @@ export default defineConfig({
   },
   // El worker tambien: `barrerPapelera` borra datos sola, de noche, sin que
   // nadie la mire. Eso necesita una prueba.
-  test: { environment: 'node', include: ['shared/**/*.test.ts', 'worker/**/*.test.ts'] },
+  test: { environment: 'node', include: ['shared/**/*.test.ts', 'worker/**/*.test.ts', 'src/lib/**/*.test.ts'] },
 });

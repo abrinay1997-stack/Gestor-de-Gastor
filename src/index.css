@@ -664,3 +664,139 @@
   }
   :root[data-escribiendo] .compositor { bottom: calc(var(--piso) + 0.375rem); }
 }
+
+/* ==========================================================================
+   Tema navideño
+   --------------------------------------------------------------------------
+   Por debajo es el tema claro (data-tema="claro", ver src/lib/tema.ts): blanco
+   rosado, rojo de bastón y verde. Cada tarjeta lleva un borde con textura
+   (rotan entre seis, data-borde) y solo las principales llevan un emoji
+   ladeado en la esquina (data-emoji). Caen copos detrás de todo.
+   ========================================================================== */
+:root[data-temporada='navidad'] {
+  --rojo-navidad: #c8102e;
+  --verde-navidad: #0b6b3a;
+  --dorado-navidad: #d4a72c;
+  --fondo: #f2dfe1;
+  --superficie: #fffafa;
+  --superficie-2: #f8e9ea;
+  --borde: #e9cdd0;
+  --texto: #2a1416;
+  --texto-2: #5c3a3e;
+  --texto-3: #7b585c;
+  --tinte-tinta: #2a1416;
+  --copo: rgb(200 16 46 / 0.2);
+  --copo-2: rgb(11 107 58 / 0.14);
+}
+
+/* Bordes con textura: el fondo de la tarjeta va en padding-box y la textura
+   en border-box, así el borde de 5px queda hacia adentro de la pastilla. */
+:root[data-temporada='navidad'] .tarjeta {
+  position: relative;
+  border: 5px solid transparent;
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.8) inset,
+    0 10px 24px -14px rgb(120 10 30 / 0.5);
+  background:
+    linear-gradient(var(--superficie), var(--superficie)) padding-box,
+    var(--textura) border-box;
+}
+/* 0 · Bastón de caramelo: rojo y blanco en diagonal. */
+:root[data-temporada='navidad'] .tarjeta[data-borde='0'] {
+  --textura: repeating-linear-gradient(-45deg, var(--rojo-navidad) 0 7px, #ffffff 7px 14px);
+}
+/* 1 · Guirnalda de luces: foquitos rojos y dorados sobre un cable verde. */
+:root[data-temporada='navidad'] .tarjeta[data-borde='1'] {
+  --textura:
+    radial-gradient(circle, #ffd54a 0 2px, transparent 2.6px) 0 0 / 14px 14px,
+    radial-gradient(circle, #ff4d5e 0 2px, transparent 2.6px) 7px 7px / 14px 14px,
+    var(--verde-navidad);
+}
+/* 2 · Suéter navideño: zigzag rojo sobre verde. */
+:root[data-temporada='navidad'] .tarjeta[data-borde='2'] {
+  --textura:
+    linear-gradient(135deg, var(--rojo-navidad) 25%, transparent 25%) -5px 0 / 10px 10px,
+    linear-gradient(225deg, var(--rojo-navidad) 25%, transparent 25%) -5px 0 / 10px 10px,
+    linear-gradient(315deg, var(--rojo-navidad) 25%, transparent 25%) 0 0 / 10px 10px,
+    linear-gradient(45deg, var(--rojo-navidad) 25%, transparent 25%) 0 0 / 10px 10px,
+    #ffffff;
+}
+/* 3 · Bastón verde: verde y blanco en diagonal. */
+:root[data-temporada='navidad'] .tarjeta[data-borde='3'] {
+  --textura: repeating-linear-gradient(45deg, var(--verde-navidad) 0 7px, #ffffff 7px 14px);
+}
+/* 4 · Cinta de regalo dorada, con brillo. */
+:root[data-temporada='navidad'] .tarjeta[data-borde='4'] {
+  --textura: linear-gradient(135deg, #f7d774, var(--dorado-navidad) 30%, #fbe7a1 50%, #b8862a 70%, #f7d774);
+}
+/* 5 · Nieve sobre rojo: lunares blancos en rojo. */
+:root[data-temporada='navidad'] .tarjeta[data-borde='5'] {
+  --textura:
+    radial-gradient(circle, #ffffff 0 1.6px, transparent 2.2px) 0 0 / 9px 9px,
+    var(--rojo-navidad);
+}
+
+/* El emoji de las principales, ladeado sobre la esquina. */
+:root[data-temporada='navidad'] .tarjeta[data-emoji]::after {
+  position: absolute;
+  top: -18px;
+  right: 16px;
+  font-size: 28px;
+  line-height: 1;
+  transform: rotate(14deg);
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.2));
+  pointer-events: none;
+  z-index: 2;
+}
+:root[data-temporada='navidad'] .tarjeta[data-emoji='0']::after { content: '🎄'; }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='1']::after { content: '🎁'; right: auto; left: 16px; transform: rotate(-12deg); }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='2']::after { content: '🎅'; }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='3']::after { content: '❤️'; right: auto; left: 18px; transform: rotate(-10deg); font-size: 24px; }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='4']::after { content: '⭐'; transform: rotate(18deg); }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='5']::after { content: '⛄'; right: auto; left: 16px; transform: rotate(-14deg); }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='6']::after { content: '🔔'; transform: rotate(-16deg); }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='7']::after { content: '❄️'; right: auto; left: 16px; }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='8']::after { content: '🍪'; transform: rotate(10deg); }
+:root[data-temporada='navidad'] .tarjeta[data-emoji='9']::after { content: '🕯️'; right: auto; left: 18px; transform: rotate(-8deg); }
+
+/* La barra de abajo: un gorrito de Papá Noel en la esquina. */
+:root[data-temporada='navidad'] .barra-flotante::after {
+  content: '🎅';
+  position: absolute;
+  top: -14px;
+  left: 14px;
+  font-size: 22px;
+  transform: rotate(-16deg);
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.2));
+  pointer-events: none;
+}
+
+/* Franja de bastón arriba de todo. */
+:root[data-temporada='navidad'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: calc(env(safe-area-inset-top, 0px) + 6px);
+  z-index: 40;
+  pointer-events: none;
+  background: repeating-linear-gradient(-45deg, var(--rojo-navidad) 0 8px, #ffffff 8px 16px);
+}
+/* Copos que caen lento detrás de todo. Con movimiento reducido, quietos. */
+:root[data-temporada='navidad'] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(3px 3px at 20px 30px, var(--copo), transparent 60%),
+    radial-gradient(2.5px 2.5px at 120px 80px, var(--copo-2), transparent 60%),
+    radial-gradient(4px 4px at 200px 160px, var(--copo), transparent 60%),
+    radial-gradient(3px 3px at 60px 210px, var(--copo-2), transparent 60%);
+  background-size: 240px 240px;
+  animation: nieve 26s linear infinite;
+}
+@keyframes nieve { from { background-position: 0 0; } to { background-position: 40px 240px; } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-temporada='navidad'] body::before { animation: none; }
+}

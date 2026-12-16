@@ -162,7 +162,7 @@ export function TarjetaObjetivo() {
       : `${obj?.emoji ?? ''} ${obj?.etiqueta ?? ''}${objetivo.metaMinor ? ` · ${formatMonto(objetivo.metaMinor, moneda)}` : ''}${plan ? '' : ' · falta el plan'}`;
 
   return (
-    <Tarjeta>
+    <Tarjeta principal>
       <button
         type="button"
         onClick={() => setAbierta((a) => !a)}

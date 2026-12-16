@@ -3,7 +3,7 @@
  * orden del Inicio, seguridad y exportacion.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store/store.tsx';
 import { api } from '../api/client.ts';
 import type { Descarte } from '../api/client.ts';
@@ -25,9 +25,10 @@ import { useConfirmar } from '../components/ui/confirmar.tsx';
 import { PagosHabituales } from './ajustes/PagosHabituales.tsx';
 import { ConexionesIA } from './ajustes/ConexionesIA.tsx';
 import { cn } from '../lib/utils.ts';
+import { aplicarTema, esNavidad, temaEfectivo } from '../lib/tema.ts';
 
 type Hoja1 = null | 'invitar' | 'password' | 'presupuestos' | 'presupuesto' | 'movimientos'
-  | 'habituales' | 'categorias' | 'entidades' | 'perfil' | 'inicio' | 'papelera' | 'ia';
+  | 'habituales' | 'categorias' | 'entidades' | 'perfil' | 'inicio' | 'papelera' | 'ia' | 'temas';
 
 /** El consejero ya no vive aca: tiene su lugar en la barra de abajo. */
 export function Ajustes() {
@@ -52,7 +53,7 @@ export function Ajustes() {
   return (
     <div className="space-y-4">
       {/* Perfil y hogar */}
-      <Tarjeta>
+      <Tarjeta principal>
         <h2 className="t-seccion font-semibold txt mb-3.5">{household?.name ?? 'Nuestra casa'}</h2>
         <div className="space-y-2.5">
           {members.map((m) => (
@@ -86,6 +87,15 @@ export function Ajustes() {
           los presupuestos y los pagos habituales eran dos tarjetas abiertas
           que empujaban el resto de los ajustes fuera de la pantalla. */}
       <Tarjeta className="p-0 overflow-hidden">
+        <Opcion
+          icono="palette"
+          titulo="Temas"
+          detalle={TEMA_LABEL[temaEfectivo(me?.theme ?? 'auto')]}
+          final={temaEfectivo(me?.theme ?? 'auto') === 'navidad'
+            ? <span className="text-[17px] leading-none shrink-0" aria-hidden>🎄</span>
+            : undefined}
+          alTocar={() => setHoja('temas')}
+        />
         <Opcion
           icono="scale"
           titulo="Presupuestos"
@@ -173,6 +183,7 @@ export function Ajustes() {
       <HojaPapelera abierta={hoja === 'papelera'} alCerrar={() => setHoja(null)} />
       <HojaCategorias abierta={hoja === 'categorias'} alCerrar={() => setHoja(null)} />
       <ConexionesIA abierta={hoja === 'ia'} alCerrar={() => setHoja(null)} />
+      <HojaTemas abierta={hoja === 'temas'} alCerrar={() => setHoja(null)} />
     </div>
   );
 }
@@ -181,8 +192,10 @@ export function Ajustes() {
  * Una fila de la lista. El color es para las dos primeras, que no configuran
  * nada sino que llevan a otra pantalla: sin eso se perdian entre los ajustes.
  */
-function Opcion({ icono, titulo, detalle, color, alTocar }: {
+function Opcion({ icono, titulo, detalle, color, alTocar, final }: {
   icono: string; titulo: string; detalle?: string; color?: string; alTocar: () => void;
+  /** Lo que va al final en vez de la flechita. */
+  final?: ReactNode;
 }) {
   return (
     <button
@@ -199,7 +212,7 @@ function Opcion({ icono, titulo, detalle, color, alTocar }: {
       {/* El detalle cede primero: con tres economias listadas el nombre de la
           fila quedaba aplastado contra el icono. */}
       <span className="flex-1 min-w-0 t-nota txt-3 text-right truncate">{detalle}</span>
-      <Icono nombre="chevron-right" size={17} className="txt-3 shrink-0" />
+      {final ?? <Icono nombre="chevron-right" size={17} className="txt-3 shrink-0" />}
     </button>
   );
 }
@@ -212,7 +225,6 @@ function HojaPerfil({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => v
   const [color, setColor] = useState('#10b981');
   const [emoji, setEmoji] = useState('');
   const [foto, setFoto] = useState('');
-  const [tema, setTema] = useState<Tema>('auto');
   const [guardando, setGuardando] = useState(false);
   const archivo = useRef<HTMLInputElement>(null);
 
@@ -222,7 +234,6 @@ function HojaPerfil({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => v
     setColor(me.color);
     setEmoji(me.emoji);
     setFoto(me.photo);
-    setTema(me.theme);
   }, [abierta, me]);
 
   /**
@@ -264,7 +275,7 @@ function HojaPerfil({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => v
           onClick={async () => {
             setGuardando(true);
             try {
-              await guardarPerfil({ displayName: nombre.trim(), color, emoji, photo: foto, theme: tema });
+              await guardarPerfil({ displayName: nombre.trim(), color, emoji, photo: foto });
               alCerrar();
             } catch (e) {
               avisar(e instanceof Error ? e.message : 'No se pudo guardar');
@@ -315,26 +326,6 @@ function HojaPerfil({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => v
         </div>
 
         <Campo etiqueta="Tu nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} />
-
-        <div>
-          <span className="block t-nota font-medium txt-2 mb-2">Tema</span>
-          {/* Guardado en tu perfil, no en el teléfono: tú y tu pareja pueden
-              tener temas distintos, y el tuyo te sigue a donde entres. */}
-          <div className="grid grid-cols-3 gap-2">
-            {TEMAS.map((t) => (
-              <button
-                key={t}
-                onClick={() => setTema(t)}
-                className={cn(
-                  'min-h-11 rounded-xl t-fila font-medium border transition-all',
-                  tema === t ? 'bg-marca-600 text-white border-transparent' : 'superficie-2 borde txt-2',
-                )}
-              >
-                {TEMA_LABEL[t]}
-              </button>
-            ))}
-          </div>
-        </div>
 
         <div>
           <span className="block t-nota font-medium txt-2 mb-2">Color</span>
@@ -1627,4 +1618,77 @@ function exportarCsv(
   } catch {
     // Sin descarga disponible; no hay mucho que hacer.
   }
+}
+
+const ICONO_TEMA: Record<Tema, string> = { auto: 'sun-moon', claro: 'sun', oscuro: 'moon', navidad: 'tree-pine' };
+
+const DETALLE_TEMA: Record<Tema, string> = {
+  auto: 'Sigue al teléfono',
+  claro: 'Siempre claro',
+  oscuro: 'Siempre oscuro',
+  navidad: 'Solo del 24 de diciembre al 1 de enero',
+};
+
+/**
+ * Los temas. Se toca uno y la app cambia al instante; se guarda en tu perfil,
+ * no en el teléfono, así que cada uno tiene el suyo y te sigue a donde entres.
+ *
+ * El navideño se pone solo del 24 al 31 de diciembre, encima de lo que hayan
+ * elegido, y el 1 de enero vuelve lo de siempre. También se puede elegir a
+ * mano.
+ */
+function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => void }) {
+  const { me, guardarPerfil, avisar } = useStore();
+  const actual = me?.theme ?? 'auto';
+  const [elegido, setElegido] = useState<Tema>(actual);
+  useEffect(() => { setElegido(actual); }, [actual]);
+  const navidadAhora = esNavidad();
+
+  async function elegir(t: Tema) {
+    if (t === elegido) return;
+    const antes = elegido;
+    setElegido(t);
+    // Se ve ya, sin esperar al servidor.
+    aplicarTema(temaEfectivo(t));
+    try {
+      await guardarPerfil({ theme: t });
+    } catch (e) {
+      setElegido(antes);
+      aplicarTema(temaEfectivo(antes));
+      avisar(e instanceof Error ? e.message : 'No se pudo cambiar el tema');
+    }
+  }
+
+  return (
+    <Hoja abierta={abierta} alCerrar={alCerrar} titulo="Temas">
+      <div className="space-y-4">
+        {navidadAhora && (
+          <p className="t-nota txt-2 superficie-2 rounded-2xl px-4 py-3 leading-relaxed">
+            🎄 Hasta el 31 de diciembre está puesto el navideño. El 1 de enero
+            vuelve el que elijas acá.
+          </p>
+        )}
+        <div className="rounded-2xl superficie-2 overflow-hidden" role="radiogroup" aria-label="Tema">
+          {TEMAS.map((t) => (
+            <button
+              key={t}
+              role="radio"
+              aria-checked={elegido === t}
+              onClick={() => void elegir(t)}
+              className="w-full flex items-center gap-3 px-4 min-h-14 text-left border-b borde last:border-b-0 active:opacity-70 transition-opacity"
+            >
+              {t === 'navidad'
+                ? <span className="w-[19px] text-center text-[17px] leading-none shrink-0" aria-hidden>🎄</span>
+                : <Icono nombre={ICONO_TEMA[t]} size={19} className="txt-2 shrink-0" />}
+              <span className="flex-1 min-w-0">
+                <span className="block t-fila font-medium txt">{TEMA_LABEL[t]}</span>
+                <span className="block t-nota txt-3">{DETALLE_TEMA[t]}</span>
+              </span>
+              {elegido === t && <Icono nombre="check" size={18} className="text-marca-600 dark:text-marca-500 shrink-0" />}
+            </button>
+          ))}
+        </div>
+      </div>
+    </Hoja>
+  );
 }

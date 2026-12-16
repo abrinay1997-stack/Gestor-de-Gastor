@@ -11,8 +11,9 @@
  *    manda solo cuando vuelve. Nada se pierde por estar en el subte.
  */
 
+import { aplicarTema, temaEfectivo } from '../lib/tema.ts';
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef,
+  createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState,
   type ReactNode,
 } from 'react';
 import { api, ApiError } from '../api/client.ts';
@@ -955,29 +956,16 @@ export function Store({ children }: { children: ReactNode }) {
    * quien entro, antes de que se dibuje nada: si se hiciera al montar una
    * pantalla, la app parpadearia del tema del sistema al elegido.
    */
+  // Se revisa cada hora por si la app queda abierta al pasar la medianoche
+  // del 24 de diciembre (entra el navideño) o del 1 de enero (se va).
+  const [horaTema, setHoraTema] = useState(() => new Date().getHours());
   useEffect(() => {
-    const tema = estado.me?.theme ?? 'auto';
-    const raiz = document.documentElement;
-    if (tema === 'auto') raiz.removeAttribute('data-tema');
-    else raiz.setAttribute('data-tema', tema);
-    // `color-scheme` le dice al navegador de que color pintar los controles
-    // nativos y las barras de scroll. Sin esto, un desplegable del sistema
-    // sale claro sobre una app oscura.
-    raiz.style.colorScheme = tema === 'auto' ? 'light dark' : tema === 'oscuro' ? 'dark' : 'light';
-    // La barra de estado del teléfono sigue al tema elegido. En automático
-    // cada <meta> vuelve a su media query; con un tema fijo, las dos dicen lo
-    // mismo y la barra no queda blanca sobre una app oscura (ni al revés).
-    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
-      const original = m.dataset.original ?? m.media;
-      m.dataset.original = original;
-      if (tema === 'auto') {
-        m.media = original;
-        m.content = original.includes('dark') ? '#000000' : '#f2f2f7';
-      } else {
-        m.content = tema === 'oscuro' ? '#000000' : '#f2f2f7';
-      }
-    });
-  }, [estado.me?.theme]);
+    const id = window.setInterval(() => setHoraTema(new Date().getHours()), 60 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  useEffect(() => {
+    aplicarTema(temaEfectivo(estado.me?.theme ?? 'auto'));
+  }, [estado.me?.theme, horaTema]);
 
   const valor = useMemo(
     () => ({
