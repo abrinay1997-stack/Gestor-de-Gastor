@@ -3,7 +3,7 @@
  * orden del Inicio, seguridad y exportacion.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store/store.tsx';
 import { api } from '../api/client.ts';
 import type { Descarte } from '../api/client.ts';
@@ -53,7 +53,7 @@ export function Ajustes() {
   return (
     <div className="space-y-4">
       {/* Perfil y hogar */}
-      <Tarjeta>
+      <Tarjeta principal>
         <h2 className="t-seccion font-semibold txt mb-3.5">{household?.name ?? 'Nuestra casa'}</h2>
         <div className="space-y-2.5">
           {members.map((m) => (
@@ -91,6 +91,9 @@ export function Ajustes() {
           icono="palette"
           titulo="Temas"
           detalle={TEMA_LABEL[temaEfectivo(me?.theme ?? 'auto')]}
+          final={temaEfectivo(me?.theme ?? 'auto') === 'navidad'
+            ? <span className="text-[17px] leading-none shrink-0" aria-hidden>🎄</span>
+            : undefined}
           alTocar={() => setHoja('temas')}
         />
         <Opcion
@@ -189,8 +192,10 @@ export function Ajustes() {
  * Una fila de la lista. El color es para las dos primeras, que no configuran
  * nada sino que llevan a otra pantalla: sin eso se perdian entre los ajustes.
  */
-function Opcion({ icono, titulo, detalle, color, alTocar }: {
+function Opcion({ icono, titulo, detalle, color, alTocar, final }: {
   icono: string; titulo: string; detalle?: string; color?: string; alTocar: () => void;
+  /** Lo que va al final en vez de la flechita. */
+  final?: ReactNode;
 }) {
   return (
     <button
@@ -207,7 +212,7 @@ function Opcion({ icono, titulo, detalle, color, alTocar }: {
       {/* El detalle cede primero: con tres economias listadas el nombre de la
           fila quedaba aplastado contra el icono. */}
       <span className="flex-1 min-w-0 t-nota txt-3 text-right truncate">{detalle}</span>
-      <Icono nombre="chevron-right" size={17} className="txt-3 shrink-0" />
+      {final ?? <Icono nombre="chevron-right" size={17} className="txt-3 shrink-0" />}
     </button>
   );
 }
@@ -1672,7 +1677,9 @@ function HojaTemas({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => vo
               onClick={() => void elegir(t)}
               className="w-full flex items-center gap-3 px-4 min-h-14 text-left border-b borde last:border-b-0 active:opacity-70 transition-opacity"
             >
-              <Icono nombre={ICONO_TEMA[t]} size={19} className="txt-2 shrink-0" />
+              {t === 'navidad'
+                ? <span className="w-[19px] text-center text-[17px] leading-none shrink-0" aria-hidden>🎄</span>
+                : <Icono nombre={ICONO_TEMA[t]} size={19} className="txt-2 shrink-0" />}
               <span className="flex-1 min-w-0">
                 <span className="block t-fila font-medium txt">{TEMA_LABEL[t]}</span>
                 <span className="block t-nota txt-3">{DETALLE_TEMA[t]}</span>

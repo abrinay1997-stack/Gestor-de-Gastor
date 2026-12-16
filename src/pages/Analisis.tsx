@@ -201,7 +201,7 @@ export function Analisis() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3">
-            <Tarjeta className="p-4">
+            <Tarjeta principal className="p-4">
               <p className="t-nota txt-2 mb-1">Entró</p>
               <p className="t-monto font-semibold tabular text-marca-600 dark:text-marca-500">
                 <MontoAnimado minor={resumen.ingresoMinor} moneda={moneda} compacto />

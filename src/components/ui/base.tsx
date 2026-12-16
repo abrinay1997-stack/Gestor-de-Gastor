@@ -103,20 +103,28 @@ export function Selector({
 // --- contenedores --------------------------------------------------------
 
 /**
- * Cuál adorno le toca a cada tarjeta en los temas de temporada (el emoji de
- * la esquina y el filo rojo o verde). Va rotando a medida que se crean, así
- * dos tarjetas seguidas no llevan el mismo. Fuera de temporada no se ve.
+ * Los adornos de los temas de temporada. Fuera de temporada no se ven.
+ *
+ * - El borde (data-borde) le toca a todas las tarjetas, rotando entre seis
+ *   texturas a medida que se crean: así dos seguidas no se repiten.
+ * - El emoji de la esquina (data-emoji) solo a las principales de cada
+ *   pantalla, para no llenar todo de emojis.
  */
-let siguienteAdorno = 0;
+let siguienteBorde = 0;
+let siguienteEmoji = 0;
 
-export function Tarjeta({ className, children, onClick }: {
+export function Tarjeta({ className, children, onClick, principal }: {
   className?: string; children: ReactNode; onClick?: () => void;
+  /** La tarjeta principal de la pantalla: en temporada lleva emoji. */
+  principal?: boolean;
 }) {
-  const [adorno] = useState(() => siguienteAdorno++ % 6);
+  const [borde] = useState(() => siguienteBorde++ % 6);
+  const [emoji] = useState(() => (principal ? siguienteEmoji++ % 10 : undefined));
   return (
     <div
       className={cn('tarjeta superficie borde border rounded-3xl p-5 shadow-[var(--shadow-tarjeta)]', className)}
-      data-adorno={adorno}
+      data-borde={borde}
+      data-emoji={emoji}
       onClick={onClick}
     >
       {children}
