@@ -82,6 +82,8 @@ export function Ajustes() {
         )}
       </Tarjeta>
 
+      <SelectorTema />
+
       {/* Todo lo que no es el dia a dia vive aca, en una sola lista. Antes
           los presupuestos y los pagos habituales eran dos tarjetas abiertas
           que empujaban el resto de los ajustes fuera de la pantalla. */}
@@ -212,7 +214,6 @@ function HojaPerfil({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => v
   const [color, setColor] = useState('#10b981');
   const [emoji, setEmoji] = useState('');
   const [foto, setFoto] = useState('');
-  const [tema, setTema] = useState<Tema>('auto');
   const [guardando, setGuardando] = useState(false);
   const archivo = useRef<HTMLInputElement>(null);
 
@@ -222,7 +223,6 @@ function HojaPerfil({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => v
     setColor(me.color);
     setEmoji(me.emoji);
     setFoto(me.photo);
-    setTema(me.theme);
   }, [abierta, me]);
 
   /**
@@ -264,7 +264,7 @@ function HojaPerfil({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => v
           onClick={async () => {
             setGuardando(true);
             try {
-              await guardarPerfil({ displayName: nombre.trim(), color, emoji, photo: foto, theme: tema });
+              await guardarPerfil({ displayName: nombre.trim(), color, emoji, photo: foto });
               alCerrar();
             } catch (e) {
               avisar(e instanceof Error ? e.message : 'No se pudo guardar');
@@ -315,26 +315,6 @@ function HojaPerfil({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => v
         </div>
 
         <Campo etiqueta="Tu nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} />
-
-        <div>
-          <span className="block t-nota font-medium txt-2 mb-2">Tema</span>
-          {/* Guardado en tu perfil, no en el teléfono: tú y tu pareja pueden
-              tener temas distintos, y el tuyo te sigue a donde entres. */}
-          <div className="grid grid-cols-3 gap-2">
-            {TEMAS.map((t) => (
-              <button
-                key={t}
-                onClick={() => setTema(t)}
-                className={cn(
-                  'min-h-11 rounded-xl t-fila font-medium border transition-all',
-                  tema === t ? 'bg-marca-600 text-white border-transparent' : 'superficie-2 borde txt-2',
-                )}
-              >
-                {TEMA_LABEL[t]}
-              </button>
-            ))}
-          </div>
-        </div>
 
         <div>
           <span className="block t-nota font-medium txt-2 mb-2">Color</span>
@@ -1627,4 +1607,58 @@ function exportarCsv(
   } catch {
     // Sin descarga disponible; no hay mucho que hacer.
   }
+}
+
+const ICONO_TEMA: Record<Tema, string> = { auto: 'sun-moon', claro: 'sun', oscuro: 'moon' };
+
+/**
+ * El tema, a la vista en Ajustes. Antes estaba escondido dentro de «Tu
+ * perfil» y había que guardar el perfil para que cambiara. Ahora se toca y se
+ * aplica al instante. Se guarda en tu perfil, no en el teléfono: cada uno
+ * puede tener el suyo y te sigue a donde entres.
+ */
+function SelectorTema() {
+  const { me, guardarPerfil, avisar } = useStore();
+  const actual = me?.theme ?? 'auto';
+  const [elegido, setElegido] = useState<Tema>(actual);
+  useEffect(() => { setElegido(actual); }, [actual]);
+
+  async function elegir(t: Tema) {
+    if (t === elegido) return;
+    const antes = elegido;
+    setElegido(t);
+    // Se ve el cambio ya, sin esperar al servidor.
+    const raiz = document.documentElement;
+    if (t === 'auto') raiz.removeAttribute('data-tema'); else raiz.setAttribute('data-tema', t);
+    try {
+      await guardarPerfil({ theme: t });
+    } catch (e) {
+      setElegido(antes);
+      if (antes === 'auto') raiz.removeAttribute('data-tema'); else raiz.setAttribute('data-tema', antes);
+      avisar(e instanceof Error ? e.message : 'No se pudo cambiar el tema');
+    }
+  }
+
+  return (
+    <Tarjeta>
+      <h2 className="t-seccion font-semibold txt mb-3">Tema</h2>
+      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Tema">
+        {TEMAS.map((t) => (
+          <button
+            key={t}
+            role="radio"
+            aria-checked={elegido === t}
+            onClick={() => void elegir(t)}
+            className={cn(
+              'min-h-16 rounded-2xl flex flex-col items-center justify-center gap-1.5 border transition-all active:scale-[0.97]',
+              elegido === t ? 'bg-marca-600 text-white border-transparent' : 'superficie-2 borde txt-2',
+            )}
+          >
+            <Icono nombre={ICONO_TEMA[t]} size={20} />
+            <span className="t-nota font-medium">{TEMA_LABEL[t]}</span>
+          </button>
+        ))}
+      </div>
+    </Tarjeta>
+  );
 }
